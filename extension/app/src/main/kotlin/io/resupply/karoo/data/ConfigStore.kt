@@ -47,6 +47,9 @@ class ConfigStore(private val context: Context) {
         // Absent key reads as on, so existing installs keep live search on without a first-run
         // write or a surprise flip. One preference for both modes (route-less + forced-over-route).
         val liveSearchEnabled = prefs[LIVE_SEARCH_KEY] ?: true
+        // Absent key reads as the 50 km default, so existing installs get gap warnings without a
+        // first-run write. Stored in meters; the UI formats per the rider's unit preference.
+        val resupplyGapMeters = prefs[RESUPPLY_GAP_KEY] ?: ResupplyConfig.DEFAULT_RESUPPLY_GAP_METERS
         // Live favorites are DERIVED, not stored separately: they're the cache entry for the
         // route currently loaded ([CURRENT_ROUTE_KEY]). One source of truth — the live set and
         // the per-route cache can't desync, and loading a route needs no restore step. Route-less
@@ -70,11 +73,16 @@ class ConfigStore(private val context: Context) {
             themeMode = themeMode,
             autoBuild = autoBuild,
             liveSearchEnabled = liveSearchEnabled,
+            resupplyGapMeters = resupplyGapMeters,
         )
     }
 
     suspend fun setDetour(meters: Int) {
         context.dataStore.edit { it[DETOUR_KEY] = meters }
+    }
+
+    suspend fun setResupplyGap(meters: Int) {
+        context.dataStore.edit { it[RESUPPLY_GAP_KEY] = meters }
     }
 
     suspend fun setSafeWaterOnly(enabled: Boolean) {
@@ -313,6 +321,7 @@ class ConfigStore(private val context: Context) {
         val SMART_DISTANCE_KEY = booleanPreferencesKey("smart_distance")
         val AUTO_BUILD_KEY = booleanPreferencesKey("auto_build")
         val LIVE_SEARCH_KEY = booleanPreferencesKey("live_search_enabled")
+        val RESUPPLY_GAP_KEY = intPreferencesKey("resupply_gap_meters")
         val THEME_MODE_KEY = stringPreferencesKey("theme_mode")
         val REGIONS_KEY = stringSetPreferencesKey("installed_regions")
         val REGION_VERSIONS_KEY = stringPreferencesKey("installed_region_versions")

@@ -159,6 +159,12 @@ class ResupplyRepository private constructor(filesDir: File) {
         _pois.value = emptyList()
         _nearbyLive.value = false
         _routeElevationProfile.value = ElevationProfile.EMPTY
+        // Reset the route length too: a cleared roadbook has no route, so anything keyed on
+        // "route mode" (the timeline, the resupply-gap warning) must see length 0. Leaving the old
+        // length non-zero made the gap detector run over an empty POI set with a stale length →
+        // a phantom whole-route gap after the route was removed (stale (!) + modal). A rebuild
+        // immediately re-sets the real length, so this only bites the no-route case.
+        _routeLengthMeters.value = 0.0
     }
 
     companion object {

@@ -339,6 +339,7 @@ class MainActivity : ComponentActivity() {
                 nearbyLive = nearbyLive,
                 liveEnabled = liveEnabled,
                 nearbyRadiusMeters = nearbyRadiusMeters,
+                resupplyGapMeters = config.resupplyGapMeters,
                 useImperial = useImperial,
                 buildState = buildState,
                 installedRegions = installedRegions,
@@ -396,6 +397,7 @@ class MainActivity : ComponentActivity() {
                     pois = pois,
                     installedSummary = installedSummary(installedRegions),
                     onDetourChange = { m -> lifecycleScope.launch { configStore.setDetour(m) } },
+                    onResupplyGapChange = { m -> lifecycleScope.launch { configStore.setResupplyGap(m) } },
                     onCategoryToggle = { c, on ->
                         lifecycleScope.launch { configStore.setCategoryEnabled(c, on) }
                     },

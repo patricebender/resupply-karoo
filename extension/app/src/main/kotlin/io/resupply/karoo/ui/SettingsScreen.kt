@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.BugReport
@@ -51,7 +50,6 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -207,31 +205,23 @@ fun SettingsScreen(
         // Top bar: back + title + a read-only Live chip (when live is active) + trashcan (route mode
         // only). The live *control* lives in a row below Categories now; this chip is indication
         // only. The trashcan greys out when there's nothing to clear or a build is running.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-            }
-            Text("Settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        AppTopBar("Settings", onBack) {
             if (liveActive) HeaderLiveChip()
             if (routeLoaded) {
                 // Route mode keeps a trashcan to clear this route's roadbook + favorites.
-                IconButton(onClick = { showClearDialog = true }, enabled = hasPins && !building) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = "Clear places",
-                        // Full error red when usable; disabled tint reads as "nothing to clear".
-                        tint = if (hasPins && !building) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                        },
-                    )
-                }
+                val clearEnabled = hasPins && !building
+                AppHeaderAction(
+                    icon = Icons.Filled.Delete,
+                    contentDescription = "Clear places",
+                    // Full error red when usable; disabled tint reads as "nothing to clear".
+                    tint = if (clearEnabled) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    },
+                    onClick = { showClearDialog = true },
+                    enabled = clearEnabled,
+                )
             }
         }
         // No progress banner — the rebuild icon carries the in-flight state. Only a build

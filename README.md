@@ -17,142 +17,125 @@ live.
 ## Features
 
 <div align="center">
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top" align="center">
-      <img src="docs/media/01-instant-build.gif" alt="Building the roadbook in seconds" width="280">
-    </td>
-    <td width="50%" valign="top">
-      <h3>⚡ Offline resupply along a route</h3>
-      Finds resupply stops along the route you're riding, no signal needed. The POI database
-      is bundled in the app, so the build runs on-device and returns in a second or two.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>⭐ Favorites to plan ahead</h3>
-      Star the stops you're aiming for to plan the ride, then refine your roadbook down to
-      just those.
-    </td>
-    <td width="50%" valign="top" align="center">
-      <img src="docs/media/03-favorites.gif" alt="Starring favorites and filtering to them" width="280">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top" align="center">
-      <img src="docs/media/map-pois.png" alt="Typed POI pins along the route on the Karoo map" width="320">
-    </td>
-    <td width="50%" valign="top">
-      <h3>🗺️ Pins always in sync</h3>
-      Pins on the map always match your resupply selection. Toggle categories or favorites and
-      the map updates with them.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top" align="center">
-      <img src="docs/media/04-live-mode.gif" alt="Live mode showing resupply around your location" width="280">
-    </td>
-    <td width="50%" valign="top">
-      <h3>📍 Live resupply around you</h3>
-      No route loaded? Resupply finds places around you and updates them as you move.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>⚠️ Resupply-gap warnings</h3>
-      Flags long stretches with no resupply, shown as a warning in the roadbook with the
-      distance range of the gap.
-    </td>
-    <td width="50%" valign="top" align="center">
-      <img src="docs/media/resupply-gaps.png" alt="A no-resupply gap flagged in the roadbook" width="280">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🗂️ 12 categories</h3>
-      Toggle any of them on or off on the fly:
-      <table border="0"><tr>
-        <td valign="top"><ul align="left">
-          <li>Restaurants</li>
-          <li>Supermarkets</li>
-          <li>Café&nbsp;&amp;&nbsp;Bakery</li>
-          <li>Water</li>
-          <li>Toilets</li>
-          <li>Bike&nbsp;shops</li>
-        </ul></td>
-        <td valign="top"><ul align="left">
-          <li>Fuel&nbsp;stations</li>
-          <li>Ice&nbsp;Cream</li>
-          <li>Hotels</li>
-          <li>Pharmacies</li>
-          <li>ATMs</li>
-          <li>Campgrounds</li>
-        </ul></td>
-      </tr></table>
-    </td>
-    <td width="50%" valign="top" align="center">
-      <img src="docs/media/categories.png" alt="Category toggles with per-category counts" width="280">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top" align="center">
-      <img src="docs/media/water.png" alt="Water source detail marked safe to refill" width="280">
-    </td>
-    <td width="50%" valign="top">
-      <h3>💧 Safe water sources</h3>
-      Shows drinkable water by default, hiding fountains and springs of unknown quality unless
-      you want them.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top" align="center">
-      <img src="docs/media/datafield.png" alt="In-ride data field showing upcoming water" width="280">
-    </td>
-    <td width="50%" valign="top">
-      <h3>📊 Data fields for the ride view</h3>
-      Put upcoming resupply, your favorites, or any single category straight on your data
-      pages: distance ahead, detour, and the next stops.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🔎 Place detail</h3>
-      Opening hours, distance and detour, address and phone, a scannable Google&nbsp;Maps /
-      website QR, and a short description for each stop.
-    </td>
-    <td width="50%" valign="top" align="center">
-      <img src="docs/media/details.png" alt="Place detail with opening hours" width="140">
-      <img src="docs/media/qr.png" alt="Scannable QR to open the place on your phone" width="140">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top" align="center">
-      <img src="docs/media/settings.png" alt="Settings: safe water, smart radius, appearance" width="280">
-    </td>
-    <td width="50%" valign="top">
-      <h3>🎯 Smart search radius &amp; themes</h3>
-      Searches tight in busy areas and reaches further where places are sparse (or set a fixed
-      radius yourself), plus light&nbsp;/&nbsp;dark&nbsp;/&nbsp;auto appearance.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🌍 Regional coverage</h3>
-      Download the regions you ride, right on the device:
-      <ul align="left">
-        <li><b>Europe</b></li>
-        <li><b>USA &amp; Canada</b></li>
-        <li><b>Oceania</b>: Australia, New Zealand</li>
-        <li><b>Asia</b>: Japan, South Korea, Taiwan, Thailand, Vietnam</li>
-        <li><b>Africa</b>: Kenya, Lesotho, Morocco, Namibia, South Africa, Tunisia</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top" align="center">
-      <img src="docs/media/02-regions-download.gif" alt="Browsing and downloading a region in-app" width="280">
-    </td>
-  </tr>
-</table>
+
+<img src="docs/media/01-instant-build.gif" alt="Building the roadbook in seconds" width="280">
+
+### ⚡ Offline resupply along a route
+
+Finds resupply stops along the route you're riding, no signal needed. The POI database is
+bundled in the app, so the build runs on-device and returns in a second or two.
+
+<hr width="60%">
+
+<img src="docs/media/03-favorites.gif" alt="Starring favorites and filtering to them" width="280">
+
+### ⭐ Favorites to plan ahead
+
+Star the stops you're aiming for to plan the ride, then refine your roadbook down to just those.
+
+<hr width="60%">
+
+<img src="docs/media/map-pois.png" alt="Typed POI pins along the route on the Karoo map" width="320">
+
+### 🗺️ Pins always in sync
+
+Pins on the map always match your resupply selection. Toggle categories or favorites and the map
+updates with them.
+
+<hr width="60%">
+
+<img src="docs/media/04-live-mode.gif" alt="Live mode showing resupply around your location" width="280">
+
+### 📍 Live resupply around you
+
+No route loaded? Resupply finds places around you and updates them as you move.
+
+<hr width="60%">
+
+<img src="docs/media/resupply-gaps.png" alt="A no-resupply gap flagged in the roadbook" width="280">
+
+### ⚠️ Resupply-gap warnings
+
+Flags long stretches with no resupply, shown as a warning in the roadbook with the distance
+range of the gap.
+
+<hr width="60%">
+
+<img src="docs/media/categories.png" alt="Category toggles with per-category counts" width="280">
+
+### 🗂️ 12 categories
+
 </div>
+
+Toggle any of them on or off on the fly:
+
+- Restaurants
+- Supermarkets
+- Café & Bakery
+- Water
+- Toilets
+- Bike shops
+- Fuel stations
+- Ice Cream
+- Hotels
+- Pharmacies
+- ATMs
+- Campgrounds
+
+<div align="center">
+
+<hr width="60%">
+
+<img src="docs/media/water.png" alt="Water source detail marked safe to refill" width="280">
+
+### 💧 Safe water sources
+
+Shows drinkable water by default, hiding fountains and springs of unknown quality unless you
+want them.
+
+<hr width="60%">
+
+<img src="docs/media/datafield.png" alt="In-ride data field showing upcoming water" width="280">
+
+### 📊 Data fields for the ride view
+
+Put upcoming resupply, your favorites, or any single category straight on your data pages:
+distance ahead, detour, and the next stops.
+
+<hr width="60%">
+
+<img src="docs/media/details.png" alt="Place detail with opening hours" width="200">
+<img src="docs/media/qr.png" alt="Scannable QR to open the place on your phone" width="200">
+
+### 🔎 Place detail
+
+Opening hours, distance and detour, address and phone, a scannable Google&nbsp;Maps / website
+QR, and a short description for each stop.
+
+<hr width="60%">
+
+<img src="docs/media/settings.png" alt="Settings: safe water, smart radius, appearance" width="280">
+
+### 🎯 Smart search radius &amp; themes
+
+Searches tight in busy areas and reaches further where places are sparse (or set a fixed radius
+yourself), plus light&nbsp;/&nbsp;dark&nbsp;/&nbsp;auto appearance.
+
+<hr width="60%">
+
+<img src="docs/media/02-regions-download.gif" alt="Browsing and downloading a region in-app" width="280">
+
+### 🌍 Regional coverage
+
+</div>
+
+Download the regions you ride, right on the device:
+
+- **Europe**
+- **USA & Canada**
+- **Oceania**: Australia, New Zealand
+- **Asia**: Japan, South Korea, Taiwan, Thailand, Vietnam
+- **Africa**: Kenya, Lesotho, Morocco, Namibia, South Africa, Tunisia
 
 ## How it works
 

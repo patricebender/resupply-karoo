@@ -388,8 +388,11 @@ class MainActivity : ComponentActivity() {
                     buildState = buildState,
                     // No route = live (nearby) mode. Route mode gets rebuild + trashcan; live mode
                     // gets the "Stop live search" control instead. Gated on the route (not
-                    // nearbyLive) so the mode is stable from the moment there's no route.
-                    routeLoaded = route is RouteState.Loaded,
+                    // nearbyLive) so the mode is stable from the moment there's no route. Uses
+                    // keepsRouteLoaded() so a mid-ride detour (NavigatingToDestination → Detour)
+                    // still counts as route-loaded — the roadbook is kept underneath, so the
+                    // trashcan to clear it must stay reachable rather than vanish.
+                    routeLoaded = route.keepsRouteLoaded(),
                     // Live search on/off — one persisted preference across both modes. hasFix gates
                     // whether it can actually run; together they drive the toggle's look.
                     liveEnabled = liveEnabled,

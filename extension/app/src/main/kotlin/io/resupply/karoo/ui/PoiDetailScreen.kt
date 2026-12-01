@@ -803,10 +803,11 @@ private data class StatusPill(val text: String, val color: Color)
 /**
  * The "open on arrival" pill: the ETA clock time plus a verdict against the POI's hours at that
  * time — "ETA 14:35 · open" (green), "· tight" (amber, a close call), "· closed" (red), or a
- * plain "ETA 14:35" (grey) when there are no hours to judge.
+ * plain "ETA 14:35" (grey) when there are no hours to judge. A ride that arrives on a later day
+ * carries the weekday ("ETA Wed 14:35 …") so the clock isn't an ambiguous bare time.
  */
 private fun etaPillFor(hours: OpeningHours.Hours?, arrival: java.util.Calendar): StatusPill {
-    val clock = io.resupply.karoo.data.formatEtaClock(arrival)
+    val clock = io.resupply.karoo.data.formatEtaClockDated(arrival)
     val status = hours?.arrivalStatus(arrival) ?: OpeningHours.ArrivalStatus.UNKNOWN
     return when (status) {
         OpeningHours.ArrivalStatus.OPEN -> StatusPill("ETA $clock · open", OpenGreen)

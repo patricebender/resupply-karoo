@@ -24,9 +24,8 @@ live.
     </td>
     <td width="50%" valign="top">
       <h3>⚡ Offline resupply along a route</h3>
-      Finds resupply stops along the route you're riding, no signal needed. The whole POI
-      database rides along inside the app, so the build runs on-device and returns in a second
-      or two.
+      Finds resupply stops along the route you're riding, no signal needed. The POI database
+      is bundled in the app, so the build runs on-device and returns in a second or two.
     </td>
   </tr>
   <tr>
@@ -45,8 +44,8 @@ live.
     </td>
     <td width="50%" valign="top">
       <h3>🗺️ Pins always in sync</h3>
-      Pins on the map always match your resupply selection — toggle categories or favorites to
-      focus the map on what's relevant to you.
+      Pins on the map always match your resupply selection. Toggle categories or favorites and
+      the map updates with them.
     </td>
   </tr>
   <tr>
@@ -55,15 +54,41 @@ live.
     </td>
     <td width="50%" valign="top">
       <h3>📍 Live resupply around you</h3>
-      No route loaded? Resupply finds places around you and keeps them fresh as you move.
+      No route loaded? Resupply finds places around you and updates them as you move.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>⚠️ Resupply-gap warnings</h3>
+      Flags long stretches with no resupply, shown as a warning in the roadbook with the
+      distance range of the gap.
+    </td>
+    <td width="50%" valign="top" align="center">
+      <img src="docs/media/resupply-gaps.png" alt="A no-resupply gap flagged in the roadbook" width="280">
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>🗂️ 12 categories</h3>
-      Restaurants, Supermarkets, Café&nbsp;&amp;&nbsp;Bakery, Water, Toilets, Bike&nbsp;shops,
-      Fuel&nbsp;stations, Ice&nbsp;Cream, Hotels, Pharmacies, ATMs, and Campgrounds. Toggle
-      any of them on or off on the fly.
+      Toggle any of them on or off on the fly:
+      <table border="0"><tr>
+        <td valign="top"><ul align="left">
+          <li>Restaurants</li>
+          <li>Supermarkets</li>
+          <li>Café&nbsp;&amp;&nbsp;Bakery</li>
+          <li>Water</li>
+          <li>Toilets</li>
+          <li>Bike&nbsp;shops</li>
+        </ul></td>
+        <td valign="top"><ul align="left">
+          <li>Fuel&nbsp;stations</li>
+          <li>Ice&nbsp;Cream</li>
+          <li>Hotels</li>
+          <li>Pharmacies</li>
+          <li>ATMs</li>
+          <li>Campgrounds</li>
+        </ul></td>
+      </tr></table>
     </td>
     <td width="50%" valign="top" align="center">
       <img src="docs/media/categories.png" alt="Category toggles with per-category counts" width="280">
@@ -91,7 +116,7 @@ live.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🔎 Place detail at a glance</h3>
+      <h3>🔎 Place detail</h3>
       Opening hours, distance and detour, address and phone, a scannable Google&nbsp;Maps /
       website QR, and a short description for each stop.
     </td>
@@ -113,9 +138,14 @@ live.
   <tr>
     <td width="50%" valign="top">
       <h3>🌍 Regional coverage</h3>
-      Download the regions you ride, right on the device. Europe, the USA, Canada,
-      Oceania (Australia, New Zealand), and Asia (Japan, South Korea, Taiwan,
-      Thailand, Vietnam) are supported.
+      Download the regions you ride, right on the device:
+      <ul align="left">
+        <li><b>Europe</b></li>
+        <li><b>USA &amp; Canada</b></li>
+        <li><b>Oceania</b>: Australia, New Zealand</li>
+        <li><b>Asia</b>: Japan, South Korea, Taiwan, Thailand, Vietnam</li>
+        <li><b>Africa</b>: Kenya, Lesotho, Morocco, Namibia, South Africa, Tunisia</li>
+      </ul>
     </td>
     <td width="50%" valign="top" align="center">
       <img src="docs/media/02-regions-download.gif" alt="Browsing and downloading a region in-app" width="280">

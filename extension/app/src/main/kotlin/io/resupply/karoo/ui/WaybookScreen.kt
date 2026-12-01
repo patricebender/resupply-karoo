@@ -817,7 +817,7 @@ private fun Header(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Wordmark: the full squircle icon (dark tile behind the R) + "RESUPPLY" as themed
@@ -857,12 +857,17 @@ private fun Header(
                 Spacer(Modifier.size(8.dp))
             }
         }
+        // The wordmark sizes to its content (no flex weight), so "RESUPPLY" is never truncated — at
+        // the compact label size it fits the narrow (256dp) Karoo screen alongside the action icons.
+        // maxLines=1 keeps it on the baseline; the flexible spacer below absorbs the slack and pushes
+        // the icon cluster to the right edge.
         Text(
             "RESUPPLY",
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Black,
-            letterSpacing = 1.5.sp,
+            letterSpacing = 0.5.sp,
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
         )
         Spacer(Modifier.size(8.dp))
         Box(modifier = Modifier.weight(1f)) {
@@ -874,56 +879,41 @@ private fun Header(
         // pulsing dot carries the motion; the header (unlike the band) has room for it beside
         // the settings gear. Manual rebuild lives in Settings for the route case.
         if (nearbyLive) LiveChip()
-        // The header action cluster: warning (!), favorites star, settings gear. Each occupies an
-        // IDENTICAL fixed 40dp slot with a 22dp glyph and no scale animation, so the three read as
-        // one evenly-monospaced, evenly-spaced row. Crucially, every slot is ALWAYS present — an
-        // inactive warning / hidden favorites filter renders an empty 40dp spacer rather than
-        // collapsing — so toggling favorites (which flips the gap warning on/off) never changes the
-        // cluster width and the header never bounces.
+        // The header action cluster: DANGER (!) — STAR — GEAR. Three equal 36dp touch slots, each
+        // holding the SAME 26dp glyph — the slot hugs the glyph (just ~5dp of padding each side) so the
+        // icons sit close together with tight, even spacing, not marooned in oversized boxes. The whole
+        // cluster is pulled off the right bezel by the Row's 16dp end padding so the gear (the edge-most,
+        // hardest-to-hit target) sits comfortably inside the screen, reachable with gloved hands.
+        //
+        // Every slot is ALWAYS present — an inactive warning / hidden favorites filter renders an empty
+        // 36dp spacer rather than collapsing — so toggling favorites (which flips the gap warning on/
+        // off) never changes the cluster width and the header never bounces.
         if (hasResupplyGap) {
-            HeaderAction(
+            AppHeaderAction(
                 icon = Icons.Filled.Warning,
                 contentDescription = "Show resupply gaps",
                 tint = Color(0xFFE53935),
                 onClick = onShowGaps,
             )
         } else {
-            Spacer(Modifier.size(40.dp))
+            Spacer(Modifier.size(36.dp))
         }
         if (showFavoritesFilter) {
-            HeaderAction(
+            AppHeaderAction(
                 icon = if (favoritesOnly) Icons.Filled.Star else Icons.Outlined.StarBorder,
                 contentDescription = if (favoritesOnly) "Show all places" else "Show favorites only",
                 tint = if (favoritesOnly) FavoriteYellow else MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = onToggleFavoritesFilter,
             )
         } else {
-            Spacer(Modifier.size(40.dp))
+            Spacer(Modifier.size(36.dp))
         }
-        HeaderAction(
+        AppHeaderAction(
             icon = Icons.Filled.Settings,
             contentDescription = "Settings",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             onClick = onOpenSettings,
         )
-    }
-}
-
-/**
- * One header action icon: a fixed 40dp tappable slot with a 22dp glyph, tinted by [tint]. The single
- * shared shape for the (!), favorites star, and settings gear so all three are monospaced and evenly
- * spaced — no per-icon size or scale differences, no bounce. [tint] carries any state (e.g. the star
- * filling yellow when favorites is on); the slot geometry never changes.
- */
-@Composable
-private fun HeaderAction(
-    icon: ImageVector,
-    contentDescription: String,
-    tint: Color,
-    onClick: () -> Unit,
-) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(22.dp))
     }
 }
 

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -129,27 +128,23 @@ fun RegionsScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-            }
-            Text("Regions", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        AppTopBar("Regions", onBack) {
             // On-demand manifest refresh: picks up a just-published region/update without the
             // once-per-process cadence or an app restart. While a fetch is in flight the button
             // becomes the same spinner the loading row shows, so it reads as "working" and can't
             // be double-tapped.
             if (manifestLoading) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp).padding(2.dp),
+                    modifier = Modifier.size(24.dp).padding(6.dp),
                     strokeWidth = 2.dp,
                 )
             } else {
-                IconButton(onClick = onRefresh) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh region list")
-                }
+                AppHeaderAction(
+                    icon = Icons.Filled.Refresh,
+                    contentDescription = "Refresh region list",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = onRefresh,
+                )
             }
         }
         HorizontalDivider()

@@ -133,19 +133,24 @@ fun PoiDetailScreen(
         // rides at the trailing end of the same row (route mode only), mirroring the overview
         // header so the control reads as the same feature.
         Row(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-            }
+            AppHeaderAction(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = MaterialTheme.colorScheme.onSurface,
+                onClick = onBack,
+            )
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { showNavConfirm = true }) {
-                Icon(
-                    Icons.Filled.PinDrop,
-                    contentDescription = "Navigate to this place",
-                )
-            }
+            AppHeaderAction(
+                icon = Icons.Filled.PinDrop,
+                contentDescription = "Navigate to this place",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = { showNavConfirm = true },
+            )
             if (canFavorite) {
                 DetailStarToggle(
                     filled = isFavorite,
@@ -344,7 +349,7 @@ private fun DetailStarToggle(filled: Boolean, onClick: () -> Unit) {
         animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
         label = "detailStarScale",
     )
-    IconButton(onClick = onClick) {
+    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
         Icon(
             imageVector = if (filled) Icons.Filled.Star else Icons.Outlined.StarBorder,
             contentDescription = if (filled) "Remove from favorites" else "Add to favorites",

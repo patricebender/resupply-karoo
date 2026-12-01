@@ -97,7 +97,8 @@ distance ahead, detour, and the next stops.
 ### 🔎 Place detail
 
 Opening hours, distance and detour, address and phone, a scannable Google&nbsp;Maps / website
-QR, and a short description for each stop.
+QR, and a short description for each stop. A live ETA estimates when you'll arrive at your
+current pace, with the weekday shown when it lands on a later day.
 
 <hr width="60%">
 

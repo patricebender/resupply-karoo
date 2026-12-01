@@ -23,8 +23,21 @@ class ResupplyGapsTest {
     private fun List<ResupplyGap>.spans() = map { it.startMeters to it.endMeters }
 
     @Test
-    fun `no POIs — whole route is one gap`() {
+    fun `no POIs at all — no gaps (no data, not one route-long gap)`() {
+        // An empty built set means we have no data for this route (e.g. the region isn't installed),
+        // not a confirmed dry route — so no warning, no danger indicator.
         val gaps = resupplyGaps(emptyList(), 120_000.0, food, thresholdMeters = 50_000.0)
+        assertTrue(gaps.isEmpty())
+    }
+
+    @Test
+    fun `POIs present but none are resupply — whole route is one gap`() {
+        // Data exists (a hotel was found), but nothing refills water/food → a genuine route-long
+        // resupply gap that should still warn. Distinguishes "no data" from "no resupply".
+        val gaps = resupplyGaps(
+            listOf(poi("h", "LODGING", listOf(60_000.0))),
+            120_000.0, food, thresholdMeters = 50_000.0,
+        )
         assertEquals(listOf(ResupplyGap(0.0, 120_000.0)), gaps)
     }
 

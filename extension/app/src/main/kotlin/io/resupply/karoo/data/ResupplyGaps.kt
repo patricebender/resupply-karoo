@@ -76,6 +76,12 @@ fun resupplyGaps(
     favoritesOnly: Boolean = false,
 ): List<ResupplyGap> {
     if (routeLengthMeters <= 0.0) return emptyList()
+    // No POIs at all in the built set → we have no data for this route (typically the region
+    // isn't installed, so the corridor query returned nothing), not a confirmed dry route. Treat
+    // it as "unknown", not "one route-long gap": return no gaps so the danger indicator and the
+    // bracket/banner stay off. Distinct from a non-empty set with no *resupply* points — that's a
+    // real finding (e.g. a route past only toilets/ATMs) and still warns.
+    if (pois.isEmpty()) return emptyList()
     val resupply = enabledCategories intersect RESUPPLY_CATEGORIES
     if (resupply.isEmpty()) return emptyList()
 

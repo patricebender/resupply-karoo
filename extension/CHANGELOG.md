@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.12.0](https://github.com/patricebender/resupply-karoo/compare/v1.11.0...v1.12.0) (2026-12-01)
+
+
+### Features
+
+* add Kenya 🇰🇪, Lesotho 🇱🇸, Morocco 🇲🇦, Namibia 🇳🇦, South Africa 🇿🇦 and Tunisia 🇹🇳 ([#159](https://github.com/patricebender/resupply-karoo/issues/159)) ([65107bb](https://github.com/patricebender/resupply-karoo/commit/65107bb3f2ccb8df2c7102cc890bcbadfff62883))
+* resupply gaps - warn about long stretches with no resupply ⚠️ ([f83628e](https://github.com/patricebender/resupply-karoo/commit/f83628ea3f6de14d0af097f4c40703173ce52b56))
+* show remaining climb & nicer POI list ✨ ([#157](https://github.com/patricebender/resupply-karoo/issues/157)) ([8797aeb](https://github.com/patricebender/resupply-karoo/commit/8797aeb5cb5d868ec7cc5bab9d0b63b6366eb4c0))
+* show the weekday on a POI's ETA ⏰ ([9366ea8](https://github.com/patricebender/resupply-karoo/commit/9366ea8e96ae5f1bf6097c57990eccdfacce2bf1))
+
+
+### Bug Fixes
+
+* keep the clear-roadbook trashcan during a detour ([#169](https://github.com/patricebender/resupply-karoo/issues/169)) ([9e094c3](https://github.com/patricebender/resupply-karoo/commit/9e094c341321961e73327e60aaf1a58a5ef40afc))
+* persist live search across sessions ([#153](https://github.com/patricebender/resupply-karoo/issues/153)) ([273461a](https://github.com/patricebender/resupply-karoo/commit/273461a06ea5be2d4a5150afb9a54685e994bf51))
+
 ## [1.11.0](https://github.com/patricebender/resupply-karoo/compare/v1.10.0...v1.11.0) (2026-11-09)
 
 

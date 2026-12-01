@@ -1406,7 +1406,11 @@ private fun PoiRow(
 @Composable
 private fun StatusIcon(style: CategoryStyle, hours: OpeningHours.Hours?) {
     val status = remember(hours) { hours?.status() }
-    val seasonal = hours?.rawFallback != null
+    // Grey only for a GENUINELY seasonal schedule — a base week we parsed but with month-scoped
+    // rules dropped, so the firm open/closed could be off-season. An unparseable spec (rawFallback)
+    // or a place with no hours on record reports UNKNOWN below and draws nothing, per the rule that
+    // we never imply a status we don't have.
+    val seasonal = hours?.seasonal == true
     val badge: Color? = when {
         seasonal -> seasonalGrey
         status?.state == OpeningHours.OpenState.OPEN -> openGreen
@@ -1536,18 +1540,15 @@ private fun StatChip(icon: androidx.compose.ui.graphics.vector.ImageVector, valu
 }
 
 /**
- * The POI's one-line subheading, the single line under the name. It folds together what used to be
- * three separate things — the ETA clock (icon rail), the category label, and the "opens …" line —
- * into this single line:
+ * The POI's one-line subheading, under the name. Two mutually-exclusive forms, same row height:
  *
  *   • With an arrival estimate: a clock-tinted ETA ("14:35") carrying the open-on-arrival verdict in
  *     COLOR (green open / amber tight / red closed / grey unknown), with a dim "· opens 14:00" /
- *     "· closes 18:00" trailer when there's a reopen/close edge worth naming. The category is
- *     dropped here — it'd be redundant with the icon, and the ETA is the more useful signal.
- *   • Without an estimate (nearby without a fix, or a route planned at home before the ride): fall
- *     back to the category label so the line isn't naked — someone planning a route wants to see
- *     what each stop is. It can't clash with the ETA since the two never show together, and it's
- *     still one line, so the row height is unchanged either way.
+ *     "· closes 18:00" trailer when there's a reopen/close edge worth naming. No category label —
+ *     it'd be redundant with the icon, and the ETA is the more useful signal.
+ *   • Without an estimate (nearby without a fix, or a route planned at home before the ride): the
+ *     category label instead, so the line isn't naked — someone planning a route wants to see what
+ *     each stop is.
  */
 @Composable
 private fun PoiSubheading(poi: Poi, hours: OpeningHours.Hours?, arrival: java.util.Calendar?) {

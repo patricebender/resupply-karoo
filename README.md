@@ -65,24 +65,11 @@ range of the gap.
 
 ### 🗂️ 12 categories
 
-</div>
-
 Toggle any of them on or off on the fly:
 
-- Restaurants
-- Supermarkets
-- Café & Bakery
-- Water
-- Toilets
-- Bike shops
-- Fuel stations
-- Ice Cream
-- Hotels
-- Pharmacies
-- ATMs
-- Campgrounds
-
-<div align="center">
+Restaurants&nbsp;· Supermarkets&nbsp;· Café&nbsp;&amp;&nbsp;Bakery&nbsp;· Water&nbsp;· Toilets&nbsp;·
+Bike&nbsp;shops&nbsp;· Fuel&nbsp;stations&nbsp;· Ice&nbsp;Cream&nbsp;· Hotels&nbsp;· Pharmacies&nbsp;·
+ATMs&nbsp;· Campgrounds
 
 <hr width="60%">
 
@@ -127,15 +114,15 @@ yourself), plus light&nbsp;/&nbsp;dark&nbsp;/&nbsp;auto appearance.
 
 ### 🌍 Regional coverage
 
-</div>
-
 Download the regions you ride, right on the device:
 
-- **Europe**
-- **USA & Canada**
-- **Oceania**: Australia, New Zealand
-- **Asia**: Japan, South Korea, Taiwan, Thailand, Vietnam
-- **Africa**: Kenya, Lesotho, Morocco, Namibia, South Africa, Tunisia
+**Europe**<br>
+**USA&nbsp;&amp;&nbsp;Canada**<br>
+**Oceania**: Australia, New Zealand<br>
+**Asia**: Japan, South Korea, Taiwan, Thailand, Vietnam<br>
+**Africa**: Kenya, Lesotho, Morocco, Namibia, South Africa, Tunisia
+
+</div>
 
 ## How it works
 

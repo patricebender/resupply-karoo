@@ -212,9 +212,10 @@ tasks.register("generateManifest") {
             "latestVersion" to android.defaultConfig.versionName,
             "latestVersionCode" to android.defaultConfig.versionCode,
             "developer" to "github.com/patricebender",
-            "description" to "Plan your next ride's resupply in seconds — fully offline. " +
+            "description" to "Plan your next ride's resupply in seconds, fully offline. " +
                 "Resupply finds water, food and other stops along your route, shows their opening hours, " +
-                "and tells you when you'll arrive. Save favorites while planning, then let in-ride data " +
+                "and tells you when you'll arrive. It flags long stretches with no resupply, so you can " +
+                "carry enough to reach the next stop. Save favorites while planning, then let in-ride data " +
                 "fields keep your next stop a glance away. No route loaded? Live mode shows what's around you.",
             "releaseNotes" to releaseNotes,
             "screenshotUrls" to screenshotUrls,

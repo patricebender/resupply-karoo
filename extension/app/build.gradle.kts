@@ -11,6 +11,9 @@ plugins {
 android {
     namespace = "io.resupply.karoo"
     compileSdk = 37
+    // compose-bom 2026.11.01 pulls foundation 1.13.0, which requires compiling
+    // against android-37.1; the bare major resolves to 37.0 without this.
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "io.resupply.karoo"

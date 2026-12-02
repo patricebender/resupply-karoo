@@ -68,7 +68,7 @@ data class RegionManifestEntry(
     val id: String,
     val label: String,
     val group: String,
-    /** Filename under [RegionManifest.baseUrl], e.g. `germany-hessen-v5.sqlite.gz`. */
+    /** Filename under the manifest or entry base URL, e.g. `germany-hessen-v5.sqlite.gz`. */
     val file: String,
     val bytesGz: Long,
     val bytesRaw: Long,
@@ -82,6 +82,8 @@ data class RegionManifestEntry(
      * manifest predating the field still parses.
      */
     val dataVersion: Int = 1,
+    /** Optional per-region origin when catalogs are merged from multiple releases. */
+    val baseUrl: String? = null,
 )
 
 /**

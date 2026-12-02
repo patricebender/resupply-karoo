@@ -57,13 +57,3 @@ fun NavigationState.toRouteState(): RouteState = when (this) {
  */
 fun NavigationState.keepsRouteLoaded(): Boolean =
     this is NavigationState.NavigatingRoute || this is NavigationState.NavigatingToDestination
-
-/**
- * Whether a route (and so a route roadbook) is still loaded underneath for this [RouteState] —
- * the UI-side mirror of [NavigationState.keepsRouteLoaded]. True for [Loaded] and for [Detour]
- * (the route resumes when the detour ends, and the roadbook is kept), false for [None]/[Unknown].
- * Use this to gate route-mode affordances (e.g. the Settings "clear roadbook" trashcan) so they
- * don't vanish mid-ride the moment the rider detours to a tapped POI.
- */
-fun RouteState.keepsRouteLoaded(): Boolean =
-    this is RouteState.Loaded || this is RouteState.Detour

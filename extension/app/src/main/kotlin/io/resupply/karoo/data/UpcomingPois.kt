@@ -201,22 +201,3 @@ fun formatEtaClock(arrival: java.util.Calendar): String =
         arrival.get(java.util.Calendar.HOUR_OF_DAY),
         arrival.get(java.util.Calendar.MINUTE),
     )
-
-/**
- * Arrival clock, prefixed with the weekday when it lands on a different calendar day than [now],
- * e.g. "Wed 14:35" for a next-day arrival — so a long-route ETA isn't a bare, ambiguous "14:35".
- * Same weekday labels as the opening-hours edge ("opens Mon 08:00"). Today stays a plain "14:35".
- * Compared by day-of-year + year so a roll past midnight (or across a year boundary) is caught.
- */
-fun formatEtaClockDated(
-    arrival: java.util.Calendar,
-    now: java.util.Calendar = java.util.Calendar.getInstance(),
-): String {
-    val clock = formatEtaClock(arrival)
-    val sameDay = arrival.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR) &&
-        arrival.get(java.util.Calendar.DAY_OF_YEAR) == now.get(java.util.Calendar.DAY_OF_YEAR)
-    if (sameDay) return clock
-    // Calendar.DAY_OF_WEEK is 1=Sunday..7=Saturday → DAY_LABELS index (0=Mon).
-    val label = OpeningHours.DAY_LABELS[(arrival.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7]
-    return "$label $clock"
-}

@@ -37,6 +37,7 @@ import io.resupply.karoo.data.PoiQuery
 import io.resupply.karoo.data.Region
 import io.resupply.karoo.data.RegionCatalog
 import io.resupply.karoo.data.RegionCatalogClient
+import io.resupply.karoo.data.RegionManifest
 import io.resupply.karoo.data.RegionManifestCache
 import io.resupply.karoo.data.RegionDownloadStatus
 import io.resupply.karoo.data.RegionManifestEntry
@@ -131,8 +132,10 @@ class MainActivity : ComponentActivity() {
     // which is how a region added to the manifest appears with no app release.
     private val regionList by lazy {
         androidx.compose.runtime.mutableStateOf(
-            (RegionManifestCache.load(applicationContext)?.toRegions()
-                ?: RegionCatalog.load(applicationContext)),
+            mergeRegionCatalogs(
+                bundled = RegionCatalog.load(applicationContext),
+                online = RegionManifestCache.load(applicationContext)?.toRegions().orEmpty(),
+            ),
         )
     }
 
@@ -339,7 +342,6 @@ class MainActivity : ComponentActivity() {
                 nearbyLive = nearbyLive,
                 liveEnabled = liveEnabled,
                 nearbyRadiusMeters = nearbyRadiusMeters,
-                resupplyGapMeters = config.resupplyGapMeters,
                 useImperial = useImperial,
                 buildState = buildState,
                 installedRegions = installedRegions,
@@ -388,11 +390,8 @@ class MainActivity : ComponentActivity() {
                     buildState = buildState,
                     // No route = live (nearby) mode. Route mode gets rebuild + trashcan; live mode
                     // gets the "Stop live search" control instead. Gated on the route (not
-                    // nearbyLive) so the mode is stable from the moment there's no route. Uses
-                    // keepsRouteLoaded() so a mid-ride detour (NavigatingToDestination → Detour)
-                    // still counts as route-loaded — the roadbook is kept underneath, so the
-                    // trashcan to clear it must stay reachable rather than vanish.
-                    routeLoaded = route.keepsRouteLoaded(),
+                    // nearbyLive) so the mode is stable from the moment there's no route.
+                    routeLoaded = route is RouteState.Loaded,
                     // Live search on/off — one persisted preference across both modes. hasFix gates
                     // whether it can actually run; together they drive the toggle's look.
                     liveEnabled = liveEnabled,
@@ -400,7 +399,6 @@ class MainActivity : ComponentActivity() {
                     pois = pois,
                     installedSummary = installedSummary(installedRegions),
                     onDetourChange = { m -> lifecycleScope.launch { configStore.setDetour(m) } },
-                    onResupplyGapChange = { m -> lifecycleScope.launch { configStore.setResupplyGap(m) } },
                     onCategoryToggle = { c, on ->
                         lifecycleScope.launch { configStore.setCategoryEnabled(c, on) }
                     },
@@ -782,11 +780,19 @@ class MainActivity : ComponentActivity() {
                     // refresh silently keeps the last good manifest.
                     if (regionManifest.value.isEmpty()) manifestFailed.value = true
                 } else {
-                    regionManifest.value = manifest.regions.associateBy { it.id }
-                    // The manifest is now the authoritative Browse list; re-derive it and persist to
-                    // disk so the next cold start renders from it (superseding the bundled seed).
-                    regionList.value = manifest.toRegions()
-                    RegionManifestCache.save(applicationContext, manifest)
+                    // Keep the last known-good entries from either host if one catalog is
+                    // temporarily unreachable. The per-entry baseUrl preserves each file's
+                    // original release host across this cache merge.
+                    val mergedManifest = mergeCachedRegionManifests(
+                        cached = RegionManifestCache.load(applicationContext),
+                        online = manifest,
+                    )
+                    regionManifest.value = mergedManifest.regions.associateBy { it.id }
+                    regionList.value = mergeRegionCatalogs(
+                        bundled = RegionCatalog.load(applicationContext),
+                        online = mergedManifest.toRegions(),
+                    )
+                    RegionManifestCache.save(applicationContext, mergedManifest)
                 }
             } finally {
                 manifestLoading.value = false
@@ -930,4 +936,32 @@ class MainActivity : ComponentActivity() {
             Category.ATM, Category.CAMPGROUND,
         )
     }
+}
+
+
+/** Preserve cached entries when one of the two remote catalogs is temporarily offline. */
+private fun mergeCachedRegionManifests(
+    cached: RegionManifest?,
+    online: RegionManifest,
+): RegionManifest {
+    if (cached == null || cached.schemaVersion != online.schemaVersion) return online
+
+    val merged = LinkedHashMap<String, RegionManifestEntry>()
+    cached.regions.forEach { entry ->
+        // Older cache files predate per-entry origins; their single manifest baseUrl is
+        // authoritative for those entries.
+        merged[entry.id] = entry.copy(baseUrl = entry.baseUrl ?: cached.baseUrl)
+    }
+    online.regions.forEach { merged[it.id] = it }
+    return online.copy(regions = merged.values.toList())
+}
+
+/** Merge the bundled picker catalog with the online catalog. Online labels/groups win for
+ * matching IDs; bundled-only entries remain visible even before their download files are
+ * published in the remote manifest. */
+private fun mergeRegionCatalogs(bundled: List<Region>, online: List<Region>): List<Region> {
+    val merged = LinkedHashMap<String, Region>()
+    bundled.forEach { merged[it.id] = it }
+    online.forEach { merged[it.id] = it }
+    return merged.values.toList()
 }

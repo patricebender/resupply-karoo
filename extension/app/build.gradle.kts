@@ -11,9 +11,6 @@ plugins {
 android {
     namespace = "io.resupply.karoo"
     compileSdk = 37
-    // compose-bom 2026.11.01 pulls foundation 1.13.0, which requires compiling
-    // against android-37.1; the bare major resolves to 37.0 without this.
-    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "io.resupply.karoo"
@@ -22,7 +19,7 @@ android {
         targetSdk = 34
         // versionCode: CI injects the monotonic run number; defaults to 1 locally.
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = "1.12.0" // x-release-please-version
+        versionName = "1.11.0" // x-release-please-version
 
         // Bundled SQLite ships a native .so, so the APK is ABI-specific. Karoo 3 is
         // arm64-v8a; Karoo 2 is 32-bit armeabi-v7a (Android 8). Ship both or the
@@ -215,10 +212,9 @@ tasks.register("generateManifest") {
             "latestVersion" to android.defaultConfig.versionName,
             "latestVersionCode" to android.defaultConfig.versionCode,
             "developer" to "github.com/patricebender",
-            "description" to "Plan your next ride's resupply in seconds, fully offline. " +
+            "description" to "Plan your next ride's resupply in seconds — fully offline. " +
                 "Resupply finds water, food and other stops along your route, shows their opening hours, " +
-                "and tells you when you'll arrive. It flags long stretches with no resupply, so you can " +
-                "carry enough to reach the next stop. Save favorites while planning, then let in-ride data " +
+                "and tells you when you'll arrive. Save favorites while planning, then let in-ride data " +
                 "fields keep your next stop a glance away. No route loaded? Live mode shows what's around you.",
             "releaseNotes" to releaseNotes,
             "screenshotUrls" to screenshotUrls,

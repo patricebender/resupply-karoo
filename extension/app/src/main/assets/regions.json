@@ -630,6 +630,21 @@
     "group": "Oceania"
   },
   {
+    "id": "russia-central-federal-district",
+    "label": "Центральный федеральный округ",
+    "group": "Россия"
+  },
+  {
+    "id": "russia-northwestern-federal-district",
+    "label": "Северо-Западный федеральный округ",
+    "group": "Россия"
+  },
+  {
+    "id": "russia-south-federal-district",
+    "label": "Южный федеральный округ",
+    "group": "Россия"
+  },
+  {
     "id": "japan",
     "label": "Japan",
     "group": "Asia"

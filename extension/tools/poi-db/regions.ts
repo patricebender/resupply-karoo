@@ -25,7 +25,7 @@ export interface Region {
   /** Display name shown in the picker. */
   label: string;
   /** Picker section. */
-  group: "Europe" | "North America" | "Oceania" | "Asia" | "Africa";
+  group: "Europe" | "North America" | "Oceania" | "Asia" | "Africa" | "Россия";
   /** Geofabrik path(s) under download.geofabrik.de, minus `-latest.osm.pbf`. */
   geofabrik: string | string[];
   /**
@@ -73,8 +73,9 @@ const GERMANY_STATES: Array<{ id: string; label: string; slug: string }> = [
  * a string[] merges several extracts (the United Kingdom has no single whole-UK extract, so
  * it's assembled from England/Scotland/Wales — Northern Ireland comes with Ireland).
  *
- * Deliberately excluded: Russia, Turkey, Georgia, Belarus, Azores, Faroe Islands — out of
- * practical TCR scope and/or oversized for the on-device (Range-chunked) download path.
+ * Deliberately excluded: Turkey, Georgia, Belarus, Azores, Faroe Islands — out of practical
+ * TCR scope and/or oversized for the on-device (Range-chunked) download path. Russia is
+ * included separately below, limited to three selected federal districts.
  */
 const COUNTRIES: Array<{ id: string; label: string; geofabrik: string | string[] }> = [
   { id: "albania", label: "Albania", geofabrik: "europe/albania" },
@@ -242,6 +243,27 @@ const RAW_REGIONS: Array<Omit<Region, "dataVersion">> = [
     label: "New Zealand",
     group: "Oceania",
     geofabrik: "australia-oceania/new-zealand",
+  },
+
+  // Russia — only the three requested federal districts. Each is an independent download
+  // grouped in a separate "Россия" section (no whole-Russia parent/download).
+  {
+    id: "russia-central-federal-district",
+    label: "Центральный федеральный округ",
+    group: "Россия",
+    geofabrik: "russia/central-fed-district",
+  },
+  {
+    id: "russia-northwestern-federal-district",
+    label: "Северо-Западный федеральный округ",
+    group: "Россия",
+    geofabrik: "russia/northwestern-fed-district",
+  },
+  {
+    id: "russia-south-federal-district",
+    label: "Южный федеральный округ",
+    group: "Россия",
+    geofabrik: "russia/south-fed-district",
   },
 
   // Asia — whole-country leaves (Geofabrik publishes no sub-region extracts for these).
@@ -422,6 +444,9 @@ const LEAF_WEIGHT_MB: Record<string, number> = {
   "czech-republic": 700,
   vietnam: 320,
   "new-zealand": 390,
+  "russia-central-federal-district": 845,
+  "russia-northwestern-federal-district": 628,
+  "russia-south-federal-district": 304,
 };
 /** Fallback weight for a leaf without an explicit entry — a conservative mid-size extract. */
 const DEFAULT_LEAF_MB = 300;

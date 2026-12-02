@@ -52,52 +52,6 @@ class EtaArrivalTest {
         assertNull(etaArrival(18_000.0, 0.0, monday(12, 0)))
     }
 
-    // --- dated ETA clock (weekday prefix for a non-today arrival) ----------------
-
-    @Test
-    fun `dated clock is a bare time for a same-day arrival`() {
-        val now = monday(10, 0)
-        val arrival = monday(14, 35)
-        assertEquals("14:35", formatEtaClockDated(arrival, now))
-    }
-
-    @Test
-    fun `dated clock names the weekday for a next-day arrival`() {
-        // Monday 10:00 now, arriving Tuesday 14:35 → "Tue 14:35".
-        val now = monday(10, 0)
-        val arrival = Calendar.getInstance().apply {
-            set(2024, Calendar.JANUARY, 2, 14, 35, 0) // Jan 2 2024 = Tuesday
-            set(Calendar.MILLISECOND, 0)
-        }
-        assertEquals("Tue 14:35", formatEtaClockDated(arrival, now))
-    }
-
-    @Test
-    fun `dated clock names the weekday two days out`() {
-        // Monday now, arriving Wednesday → "Wed 09:05".
-        val now = monday(10, 0)
-        val arrival = Calendar.getInstance().apply {
-            set(2024, Calendar.JANUARY, 3, 9, 5, 0) // Jan 3 2024 = Wednesday
-            set(Calendar.MILLISECOND, 0)
-        }
-        assertEquals("Wed 09:05", formatEtaClockDated(arrival, now))
-    }
-
-    @Test
-    fun `dated clock catches a roll across a year boundary`() {
-        // 23:30 Dec 31 2024 (Tue), arriving 00:15 Jan 1 2025 (Wed): a different day despite being
-        // ~45 min out, so the weekday must show — the year comparison prevents a false "same day".
-        val now = Calendar.getInstance().apply {
-            set(2024, Calendar.DECEMBER, 31, 23, 30, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val arrival = Calendar.getInstance().apply {
-            set(2025, Calendar.JANUARY, 1, 0, 15, 0) // Jan 1 2025 = Wednesday
-            set(Calendar.MILLISECOND, 0)
-        }
-        assertEquals("Wed 00:15", formatEtaClockDated(arrival, now))
-    }
-
     // --- arrival-status classification -----------------------------------------
 
     private fun osm(spec: String) = OpeningHours.Hours.fromOsm(spec)

@@ -54,7 +54,8 @@ into a *raw* asset, no longer the seed path, kept for ad-hoc local DBs.
 ## Downloadable regions (on-demand, in-app)
 
 The bundled asset above is the offline-first seed. Riders can also download other
-regions in-app (Germany Complete + each Bundesland, plus whole countries). Those files
+regions in-app (Germany Complete + each Bundesland, whole countries, and the Central,
+Northwestern, and South Federal Districts of Russia). Those files
 are built here and uploaded to a GitHub Release; the app fetches them over the Karoo
 HTTP bridge and installs them, rebuilding the R\*Tree on-device.
 

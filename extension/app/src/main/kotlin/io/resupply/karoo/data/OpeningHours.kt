@@ -283,10 +283,11 @@ object OpeningHours {
         val today = dayIndex(now)
         val minutesNow = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
 
-        // Open now? Includes today's own ranges and the tail of a previous-day range that wraps
-        // past midnight (e.g. a bar open Fri 20:00-02:00 is still open Sat 01:00).
-        openRangeAt(schedule, today, minutesNow)?.let { r ->
-            return Status(OpenState.OPEN, nextChangeMin = r.endMin.coerceAtMost(24 * 60))
+        // Open now? (handle ranges wrapping past midnight from the previous day too)
+        for (r in schedule[today].orEmpty()) {
+            if (contains(r, minutesNow)) {
+                return Status(OpenState.OPEN, nextChangeMin = r.endMin.coerceAtMost(24 * 60))
+            }
         }
 
         // Closed → find the next opening within the next 7 days.
@@ -313,11 +314,15 @@ object OpeningHours {
         val minute = arrival.get(Calendar.HOUR_OF_DAY) * 60 + arrival.get(Calendar.MINUTE)
         val margin = CLOSE_CALL_MARGIN_MIN
 
-        openRangeAt(schedule, day, minute)?.let { r ->
-            // Effective minutes until this range closes (accounting for a past-midnight wrap).
-            val toClose = if (r.endMin >= r.startMin) r.endMin - minute
-            else (if (minute >= r.startMin) r.endMin + 24 * 60 - minute else r.endMin - minute)
-            return if (toClose <= margin) ArrivalStatus.CLOSE_CALL else ArrivalStatus.OPEN
+        // Open now (this day's ranges, plus the prior day's ranges that wrap past midnight).
+        val prevWrap = schedule[(day + 6) % 7].orEmpty().filter { it.endMin < it.startMin }
+        for (r in schedule[day].orEmpty() + prevWrap) {
+            if (contains(r, minute)) {
+                // Effective minutes until this range closes (accounting for a past-midnight wrap).
+                val toClose = if (r.endMin >= r.startMin) r.endMin - minute
+                else (if (minute >= r.startMin) r.endMin + 24 * 60 - minute else r.endMin - minute)
+                return if (toClose <= margin) ArrivalStatus.CLOSE_CALL else ArrivalStatus.OPEN
+            }
         }
 
         // Closed on arrival — but flag a near-miss if a range opens within the margin later today.
@@ -336,10 +341,13 @@ object OpeningHours {
         val minute = arrival.get(Calendar.HOUR_OF_DAY) * 60 + arrival.get(Calendar.MINUTE)
         val margin = CLOSE_CALL_MARGIN_MIN
 
-        openRangeAt(schedule, day, minute)?.let { r ->
-            val toClose = if (r.endMin >= r.startMin) r.endMin - minute
-            else (if (minute >= r.startMin) r.endMin + 24 * 60 - minute else r.endMin - minute)
-            return if (toClose <= margin) "closes ${hhmm(r.endMin % (24 * 60))}" else null
+        val prevWrap = schedule[(day + 6) % 7].orEmpty().filter { it.endMin < it.startMin }
+        for (r in schedule[day].orEmpty() + prevWrap) {
+            if (contains(r, minute)) {
+                val toClose = if (r.endMin >= r.startMin) r.endMin - minute
+                else (if (minute >= r.startMin) r.endMin + 24 * 60 - minute else r.endMin - minute)
+                return if (toClose <= margin) "closes ${hhmm(r.endMin % (24 * 60))}" else null
+            }
         }
         // Closed on arrival → the next opening at/after arrival, up to a week out. Same-day reads
         // "opens 08:00"; a later day reads "Mon 08:00" — the weekday already implies "opens", so we
@@ -353,19 +361,6 @@ object OpeningHours {
             else "${DAY_LABELS[d]} ${hhmm(next.startMin)}"
         }
         return null
-    }
-
-    /**
-     * The range open at [minute] on [day], or null if shut. Checks [day]'s own ranges, plus the
-     * previous day's ranges that wrap past midnight — but only their *post-midnight tail*
-     * (minute < endMin). Without that bound, a prior-day wrap like "22:00-02:00" would also match
-     * late-[day] minutes via its 22:00 start and falsely report open on a day the place is shut.
-     */
-    private fun openRangeAt(schedule: Map<Int, List<TimeRange>>, day: Int, minute: Int): TimeRange? {
-        schedule[day].orEmpty().firstOrNull { contains(it, minute) }?.let { return it }
-        // Yesterday's wraps: only the tail before this day's endMin carries over.
-        return schedule[(day + 6) % 7].orEmpty()
-            .firstOrNull { it.endMin < it.startMin && minute < it.endMin }
     }
 
     private fun contains(r: TimeRange, minute: Int): Boolean =

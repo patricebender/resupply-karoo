@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,23 +33,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -65,10 +58,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
@@ -87,12 +78,10 @@ import io.resupply.karoo.data.ElevationProfile
 import io.resupply.karoo.data.ResupplyConfig
 import io.resupply.karoo.data.OpeningHours
 import io.resupply.karoo.data.Poi
-import io.resupply.karoo.data.ResupplyGap
 import io.resupply.karoo.data.PoiSource
 import io.resupply.karoo.data.aheadMetersFor
 import io.resupply.karoo.data.behindMetersFor
 import io.resupply.karoo.data.RouteState
-import io.resupply.karoo.data.resupplyGaps
 import io.resupply.karoo.data.ascentForPoi
 import io.resupply.karoo.data.ascentFromStartForPoi
 import io.resupply.karoo.data.etaArrival
@@ -170,9 +159,6 @@ fun WaybookScreen(
     liveEnabled: Boolean,
     // The detour radius (meters) — sets the nearby proximity band's right-edge scale.
     nearbyRadiusMeters: Int,
-    // Resupply-gap threshold (meters): stretches this long with no water/food resupply are flagged
-    // with red brackets on the timeline + a header warning. Route mode only.
-    resupplyGapMeters: Int,
     // Render distances in miles/feet instead of km/m (resolved units mode).
     useImperial: Boolean,
     buildState: BuildState,
@@ -232,41 +218,6 @@ fun WaybookScreen(
         else categoryVisible
     }
 
-    // Resupply gaps: stretches ≥ threshold with no enabled water/food resupply. Computed over the
-    // full built set ([resupplyGaps] applies the same category/safe-water gates as the overview, so
-    // the brackets agree with what's shown). Route mode only; empty otherwise, which naturally hides
-    // the brackets + header warning + list banners. Also OFF in favorites-only mode: the list is then
-    // the rider's hand-picked shortlist, not a resupply plan, so "gaps between my favorites" is
-    // noise — and skipping it lets the timeline collapse its gap lane for a shorter strip there.
-    // See [io.resupply.karoo.data.resupplyGaps].
-    val gaps = remember(pois, routeLengthMeters, enabledCategories, resupplyGapMeters, safeWaterOnly, favoritesOnly) {
-        // Favorites-only short-circuits above, so the favorites gates are moot here — detection runs
-        // over the full visible set.
-        if (!routeMode || favoritesOnly) emptyList()
-        else resupplyGaps(
-            pois = pois,
-            routeLengthMeters = routeLengthMeters,
-            enabledCategories = enabledCategories,
-            thresholdMeters = resupplyGapMeters.toDouble(),
-            safeWaterOnly = safeWaterOnly,
-        )
-    }
-    // The resupply-gap popover: opened from the header (!); lists every gap with
-    // where it is + the resupply bounding it. Dismissed on its own close. Kept local to the overview.
-    var showGapDialog by remember { mutableStateOf(false) }
-    // Close the popover if the gaps vanish while it's open (e.g. the route is removed, or a category
-    // change clears every gap) — otherwise the open flag would linger and the dialog could pop back.
-    LaunchedEffect(gaps.isEmpty()) { if (gaps.isEmpty()) showGapDialog = false }
-    if (showGapDialog && gaps.isNotEmpty()) {
-        ResupplyGapDialog(
-            gaps = gaps,
-            routeLengthMeters = routeLengthMeters,
-            progressMeters = progressMeters,
-            useImperial = useImperial,
-            onDismiss = { showGapDialog = false },
-        )
-    }
-
     Column(modifier = Modifier.fillMaxSize()) {
         Header(
             buildState = buildState,
@@ -289,10 +240,6 @@ fun WaybookScreen(
             showFavoritesFilter = routeMode && categoryVisible.isNotEmpty(),
             favoritesOnly = favoritesOnly,
             onToggleFavoritesFilter = onToggleFavoritesFilter,
-            // A (!) warning appears when the route has a resupply gap (route mode only); tapping it
-            // opens the gap popover.
-            hasResupplyGap = gaps.isNotEmpty(),
-            onShowGaps = { showGapDialog = true },
             onOpenSettings = onOpenSettings,
         )
         HorizontalDivider()
@@ -380,33 +327,19 @@ fun WaybookScreen(
             sortedPois
         }
 
-        // The actual LazyColumn row model: the displayed POIs with the resupply-gap banners
-        // interleaved (each gap dropped in right AFTER its stock-up POI — "last resupply, then N km
-        // of nothing"; a from-the-start gap leads the list). Route mode only ([gaps] is empty
-        // otherwise), so nearby lists are pure POIs. Everything downstream that used to index into
-        // [displayPois] by LazyColumn position now goes through THIS list so list index == entry
-        // index stays true with the banners interleaved — see [visibleSpanMeters], the scrubber, and
-        // the follow effect, which all translate via [ListEntry].
-        val listEntries = remember(displayPois, gaps, source) {
-            if (source != PoiSource.ROUTE || gaps.isEmpty()) displayPois.map { ListEntry.PoiEntry(it) }
-            else buildGapInterleavedEntries(displayPois, gaps)
-        }
-
         // The along-route km span of the currently visible list window (first..last visible
         // row) — drives the range bracket on the strip. Reading the LAST visible row (not just
         // the first) is what lets the indicator reach the end of the route when scrolled to the
         // bottom; a first-only read saturates several rows short of the final POIs.
         // derivedStateOf so it only recomputes when the visible window changes.
-        val visibleSpanMeters by remember(listEntries, routeLengthMeters) {
+        val visibleSpanMeters by remember(pois, routeLengthMeters) {
             derivedStateOf {
                 if (routeLengthMeters <= 0.0) return@derivedStateOf null
                 val visible = listState.layoutInfo.visibleItemsInfo
                 val firstIdx = visible.firstOrNull()?.index ?: return@derivedStateOf null
                 val lastIdx = visible.last().index
-                // The window may open/close on a gap banner; take the first/last POI entry within it
-                // so the bracket spans real POIs, never a banner row (which has no along-route mark).
-                val startM = (firstIdx..lastIdx).firstNotNullOfOrNull { listEntries.getOrNull(it)?.poiOrNull()?.distancesAlongRoute?.firstOrNull() }
-                val endM = (lastIdx downTo firstIdx).firstNotNullOfOrNull { listEntries.getOrNull(it)?.poiOrNull()?.distancesAlongRoute?.firstOrNull() }
+                val startM = pois.getOrNull(firstIdx)?.distancesAlongRoute?.firstOrNull()
+                val endM = pois.getOrNull(lastIdx)?.distancesAlongRoute?.firstOrNull()
                 if (startM == null || endM == null) return@derivedStateOf null
                 // POIs arrive pre-sorted along-route, but clamp defensively so start <= end.
                 minOf(startM, endM) to maxOf(startM, endM)
@@ -456,29 +389,24 @@ fun WaybookScreen(
         // the handler just records the latest target index in a state; a single effect below
         // consumes it and scrolls. snapshotFlow coalesces bursts to the newest value, so we scroll
         // once per settled target, never stacking, never starved.
-        // The strip's dots are POIs only (no gap banners), so the scrub fraction maps over the POI
-        // count; the chosen POI is then translated to its LazyColumn entry index (banners shift it)
-        // before scrolling. [lastPoiIndex] guards scrubbability against the POI count, not the row
-        // count, so a list of one POI + a banner still correctly has nothing to scrub.
-        val lastPoiIndex = displayPois.lastIndex
-        val scrubbable = lastPoiIndex > 0
+        val lastIndex = displayPois.lastIndex
+        val scrubbable = lastIndex > 0
         var scrubTarget by remember { mutableStateOf(-1) }
         val onScrubFraction: ((Float) -> Unit)? = if (!scrubbable) null else { frac ->
-            val poiIndex = (frac * lastPoiIndex).roundToInt().coerceIn(0, lastPoiIndex)
-            val entryIndex = listEntries.entryIndexOfPoi(poiIndex)
-            if (entryIndex != listState.firstVisibleItemIndex) {
+            val index = (frac * lastIndex).roundToInt().coerceIn(0, lastIndex)
+            if (index != listState.firstVisibleItemIndex) {
                 // Take manual control SYNCHRONOUSLY (local flag below), not only via the async
                 // onUserScrolled hop to the host — otherwise a live-position tick fires the follow
                 // effect before `following` flips and yanks the list back, gluing the scrub.
                 userTookControl = true
                 onUserScrolled()
-                scrubTarget = entryIndex
+                scrubTarget = index
             }
         }
-        LaunchedEffect(listState, listEntries) {
+        LaunchedEffect(listState, lastIndex) {
             snapshotFlow { scrubTarget }
                 .collect { target ->
-                    if (target in listEntries.indices && target != listState.firstVisibleItemIndex) {
+                    if (target in 0..lastIndex && target != listState.firstVisibleItemIndex) {
                         listState.scrollToItem(target)
                     }
                 }
@@ -498,8 +426,6 @@ fun WaybookScreen(
                     listEndMeters = visibleSpanMeters?.second,
                     // Little yellow stars above favorite dots (route timeline only).
                     favoritePoiIds = favoritePoiIds,
-                    // Red brackets over the no-resupply stretches, in a lane above the dots.
-                    gaps = gaps,
                     useImperial = useImperial,
                     onScrub = onScrubFraction,
                 )
@@ -540,13 +466,10 @@ fun WaybookScreen(
         // — so they'd freeze at the first value; that was the "stuck" bug.) The follow effect
         // below is keyed on this, so it only *acts* when the index actually changes → one scroll
         // per POI crossing, not per metre.
-        val followPoiIndex = progressMeters?.let { p ->
+        val followIndex = progressMeters?.let { p ->
             pois.indexOfFirst { aheadMetersFor(it, p) != null }
                 .let { if (it < 0) pois.lastIndex else it }
         } ?: -1
-        // Translated to its LazyColumn entry index (gap banners shift it), so the follow scroll lands
-        // on the right row with the banners interleaved.
-        val followIndex = if (followPoiIndex < 0) -1 else listEntries.entryIndexOfPoi(followPoiIndex)
 
         // A hand drag (not our programmatic scroll — that emits no DragInteraction) ends
         // following via the host, which no-ops if already off — so this is safe to leave always
@@ -578,25 +501,7 @@ fun WaybookScreen(
         }
 
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            items(
-                listEntries,
-                key = { entry ->
-                    when (entry) {
-                        is ListEntry.PoiEntry -> entry.poi.id
-                        is ListEntry.GapEntry -> "gap:${entry.gap.startMeters}:${entry.gap.endMeters}"
-                    }
-                },
-            ) { entry ->
-                if (entry is ListEntry.GapEntry) {
-                    GapBanner(
-                        gap = entry.gap,
-                        progressMeters = progressMeters,
-                        useImperial = useImperial,
-                    )
-                    HorizontalDivider()
-                    return@items
-                }
-                val poi = (entry as ListEntry.PoiEntry).poi
+            items(displayPois, key = { it.id }) { poi ->
                 // Route: distance ahead/behind along the route. Nearby: straight-line from the
                 // rider (shown in the "ahead" slot; a nearby POI is never "behind").
                 val ahead: Double?
@@ -654,153 +559,6 @@ fun WaybookScreen(
     }
 }
 
-/**
- * One row in the overview [LazyColumn]: either a POI or a resupply-gap banner wedged between POIs.
- * Interleaving the two into a single list keeps the LazyColumn's item index == entry index, so the
- * range bracket, scrubber, and position-follow can all keep translating POI↔row positions through
- * this list rather than guessing where the banners landed.
- */
-private sealed interface ListEntry {
-    data class PoiEntry(val poi: Poi) : ListEntry
-    data class GapEntry(val gap: ResupplyGap) : ListEntry
-}
-
-/** The POI carried by this entry, or null for a gap banner (so index scans can skip banners). */
-private fun ListEntry.poiOrNull(): Poi? = (this as? ListEntry.PoiEntry)?.poi
-
-/**
- * The entry (row) index of the [poiIndex]-th POI in the list — i.e. where that POI actually sits once
- * the gap banners are interleaved. Scans for the Nth [ListEntry.PoiEntry]; falls back to the last row
- * if the POI index runs past the end (defensive — callers already clamp to the POI count).
- */
-private fun List<ListEntry>.entryIndexOfPoi(poiIndex: Int): Int {
-    var seen = -1
-    forEachIndexed { entryIdx, entry ->
-        if (entry is ListEntry.PoiEntry) {
-            seen++
-            if (seen == poiIndex) return entryIdx
-        }
-    }
-    return lastIndex.coerceAtLeast(0)
-}
-
-/**
- * Interleave the resupply-gap banners into the sorted POI list. Each gap is dropped in right AFTER
- * the row for its stock-up POI ([ResupplyGap.startPoi]) — so the list reads "last resupply … then N
- * km of nothing". A gap running from the route start (null [ResupplyGap.startPoi]) leads the list; a
- * gap whose stock-up POI isn't in the visible/rendered set (e.g. filtered out) also leads, so the
- * warning is never silently dropped. Matched by POI id. [pois] is assumed pre-sorted along-route.
- */
-private fun buildGapInterleavedEntries(pois: List<Poi>, gaps: List<ResupplyGap>): List<ListEntry> {
-    // Group gaps by the id of the POI they should follow (null → lead the list).
-    val afterId: Map<String?, List<ResupplyGap>> = gaps.groupBy { it.startPoi?.id }
-    val visibleIds = pois.mapTo(HashSet()) { it.id }
-    val out = ArrayList<ListEntry>(pois.size + gaps.size)
-    // Gaps whose stock-up POI leads the list OR isn't rendered: surface them at the very top.
-    afterId[null].orEmpty().forEach { out.add(ListEntry.GapEntry(it)) }
-    gaps.filter { it.startPoi != null && it.startPoi.id !in visibleIds }
-        .forEach { out.add(ListEntry.GapEntry(it)) }
-    for (poi in pois) {
-        out.add(ListEntry.PoiEntry(poi))
-        afterId[poi.id].orEmpty().forEach { out.add(ListEntry.GapEntry(it)) }
-    }
-    return out
-}
-
-// Gap-severity thresholds (metres) for the banner's colour ramp: a gap is worse the longer it runs
-// with no way to refill. Below [GAP_SEVERE_M] it's amber (notable), beyond it red (plan ahead).
-private const val GAP_SEVERE_M = 25_000.0
-
-/**
- * The inline resupply-gap banner — a compact, color-coded strip wedged into the overview list right
- * after the last place to stock up. Reads as "⚠ N km with no resupply", with a thin red/amber route
- * segment echoing the timeline bracket + the detail popover, and a mid-ride status trailer ("you're
- * in it" / "ahead"). Shares the gap-red language with the header (!) and the popover so the whole
- * feature reads as one. Severity ([GAP_SEVERE_M]) picks amber vs red so a monster gap stands out
- * from a merely-notable one.
- */
-@Composable
-private fun GapBanner(
-    gap: ResupplyGap,
-    progressMeters: Double?,
-    useImperial: Boolean,
-) {
-    val severe = gap.lengthMeters >= GAP_SEVERE_M
-    val accent = if (severe) Color(0xFFE53935) else EtaCloseCallAmber
-    // Mid-ride status against the rider's position: inside the gap now, still ahead, or passed.
-    val status = progressMeters?.let { p ->
-        when {
-            p in gap.startMeters..gap.endMeters -> "You're in it"
-            gap.startMeters > p -> "Ahead"
-            else -> "Passed"
-        }
-    }
-    val passed = status == "Passed"
-    val dim = MaterialTheme.colorScheme.onSurfaceVariant
-    // Mirror [PoiRow]'s skeleton exactly — same start/end padding, a 40dp leading disc, the same
-    // 12dp gap to a weight-1 text column — so the banner reads as a sibling row, not a foreign band.
-    // A faint accent tint behind it (and the coloured disc) is the only thing that sets it apart.
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(accent.copy(alpha = if (passed) 0.04f else 0.10f))
-            .alpha(if (passed) 0.5f else 1f)
-            .padding(start = 8.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Accent disc in the category-icon slot (40dp), carrying the warning glyph — aligns the
-        // banner's left rail with the POI rows' category discs above and below it.
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(accent),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Filled.Warning,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Spacer(Modifier.size(12.dp))
-        // One line: the gap length in the accent colour + "no resupply". The km span is dropped —
-        // the stock-up POI is the row directly above and the next-supply POI the row directly below,
-        // so the span is already implied by the banner's position between them.
-        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-            Text(
-                formatDistance(gap.lengthMeters, useImperial),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = accent,
-                maxLines = 1,
-            )
-            Spacer(Modifier.size(6.dp))
-            Text(
-                "no resupply",
-                style = MaterialTheme.typography.bodyMedium,
-                color = dim,
-                maxLines = 1,
-            )
-        }
-        // Trailing status (the star/chevron slot): a mid-ride pill, emphasising "You're in it".
-        if (status != null) {
-            val inGap = status == "You're in it"
-            Text(
-                status,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (inGap) FontWeight.Bold else FontWeight.Medium,
-                color = if (inGap) Color.White else dim,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (inGap) accent else MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-        }
-    }
-}
-
 @Composable
 private fun Header(
     buildState: BuildState,
@@ -810,14 +568,12 @@ private fun Header(
     showFavoritesFilter: Boolean,
     favoritesOnly: Boolean,
     onToggleFavoritesFilter: () -> Unit,
-    hasResupplyGap: Boolean,
-    onShowGaps: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Wordmark: the full squircle icon (dark tile behind the R) + "RESUPPLY" as themed
@@ -857,19 +613,14 @@ private fun Header(
                 Spacer(Modifier.size(8.dp))
             }
         }
-        // The wordmark sizes to its content (no flex weight), so "RESUPPLY" is never truncated — at
-        // the compact label size it fits the narrow (256dp) Karoo screen alongside the action icons.
-        // maxLines=1 keeps it on the baseline; the flexible spacer below absorbs the slack and pushes
-        // the icon cluster to the right edge.
         Text(
             "RESUPPLY",
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Black,
-            letterSpacing = 0.5.sp,
+            letterSpacing = 1.5.sp,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
         )
-        Spacer(Modifier.size(8.dp))
+        Spacer(Modifier.size(10.dp))
         Box(modifier = Modifier.weight(1f)) {
             // Transient build feedback only (the spinner).
             if (showStatusLine && buildState is BuildState.Building) BuildStatusLine(buildState)
@@ -879,318 +630,17 @@ private fun Header(
         // pulsing dot carries the motion; the header (unlike the band) has room for it beside
         // the settings gear. Manual rebuild lives in Settings for the route case.
         if (nearbyLive) LiveChip()
-        // The header action cluster: DANGER (!) — STAR — GEAR. Three equal 36dp touch slots, each
-        // holding the SAME 26dp glyph — the slot hugs the glyph (just ~5dp of padding each side) so the
-        // icons sit close together with tight, even spacing, not marooned in oversized boxes. The whole
-        // cluster is pulled off the right bezel by the Row's 16dp end padding so the gear (the edge-most,
-        // hardest-to-hit target) sits comfortably inside the screen, reachable with gloved hands.
-        //
-        // Every slot is ALWAYS present — an inactive warning / hidden favorites filter renders an empty
-        // 36dp spacer rather than collapsing — so toggling favorites (which flips the gap warning on/
-        // off) never changes the cluster width and the header never bounces.
-        if (hasResupplyGap) {
-            AppHeaderAction(
-                icon = Icons.Filled.Warning,
-                contentDescription = "Show resupply gaps",
-                tint = Color(0xFFE53935),
-                onClick = onShowGaps,
-            )
-        } else {
-            Spacer(Modifier.size(36.dp))
-        }
+        // The favorites filter (route mode only): an outlined star that fills yellow when the
+        // list is narrowed to favorites. Sits just left of Settings so both live in the header.
         if (showFavoritesFilter) {
-            AppHeaderAction(
-                icon = if (favoritesOnly) Icons.Filled.Star else Icons.Outlined.StarBorder,
+            StarToggle(
+                filled = favoritesOnly,
                 contentDescription = if (favoritesOnly) "Show all places" else "Show favorites only",
-                tint = if (favoritesOnly) FavoriteYellow else MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = onToggleFavoritesFilter,
             )
-        } else {
-            Spacer(Modifier.size(36.dp))
         }
-        AppHeaderAction(
-            icon = Icons.Filled.Settings,
-            contentDescription = "Settings",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            onClick = onOpenSettings,
-        )
-    }
-}
-
-/**
- * The resupply-gap popover: a list of every gap on the route, worst-first, each as a mini-route card
- * showing how far the no-resupply stretch runs, where it sits (km markers under the bar), and the
- * resupply bounding it — "stock up at X → next supply at Y" (or "from the start" / "to the finish" at
- * the route ends). Mid-ride, a gap the rider is inside or approaching is flagged. All distances in
- * the rider's units.
- *
- * A custom [Dialog] (not an AlertDialog) so the dismiss lives as a compact X in the slim header row
- * instead of eating a full bottom button row — the whole surface is given to the gaps.
- */
-@Composable
-private fun ResupplyGapDialog(
-    gaps: List<ResupplyGap>,
-    routeLengthMeters: Double,
-    progressMeters: Double?,
-    useImperial: Boolean,
-    onDismiss: () -> Unit,
-) {
-    val gapRed = Color(0xFFE53935)
-    val sorted = remember(gaps) { gaps.sortedByDescending { it.lengthMeters } }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
-                // Slim header: a small warning glyph + count, with the X close pulled to the far
-                // right — no hero circle, no centered title block, no bottom button row.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Filled.Warning,
-                        contentDescription = null,
-                        tint = gapRed,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        if (sorted.size == 1) "1 resupply gap" else "${sorted.size} resupply gaps",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Close",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.size(4.dp))
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 340.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(end = 8.dp),   // balance the header's tighter end padding for the X
-                ) {
-                    sorted.forEachIndexed { i, gap ->
-                        if (i > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-                        GapRow(gap, routeLengthMeters, progressMeters, useImperial, gapRed)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * One gap in the popover, as a mini-route card echoing the overview's timeline language: a hero
- * length + mid-ride status on top, a thin full-route bar with the no-resupply stretch drawn as a red
- * segment at its true along-route position (end dots mark the bounding resupply, a rider tick shows
- * where you are mid-ride), and the two bounding places anchored under their respective ends —
- * "stock up here" under the left dot, "next supply" under the right. So a glance reads where on the
- * route the gap sits and what bookends it, not just a stack of numbers.
- */
-@Composable
-private fun GapRow(
-    gap: ResupplyGap,
-    routeLengthMeters: Double,
-    progressMeters: Double?,
-    useImperial: Boolean,
-    gapRed: Color,
-) {
-    // Mid-ride status against the rider's position: inside the gap now, still ahead, or passed.
-    val status = progressMeters?.let { p ->
-        when {
-            p in gap.startMeters..gap.endMeters -> "In this gap now"
-            gap.startMeters > p -> "Ahead"
-            else -> "Passed"
-        }
-    }
-    val dim = MaterialTheme.colorScheme.onSurfaceVariant
-    val trackColor = MaterialTheme.colorScheme.outlineVariant
-    Column(modifier = Modifier.fillMaxWidth()) {
-        // Hero line: the gap length in red + "no resupply", with the mid-ride status as a soft pill
-        // pushed to the far right so it reads as a state badge, not body copy.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                formatDistance(gap.lengthMeters, useImperial),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = gapRed,
-            )
-            Spacer(Modifier.size(6.dp))
-            Text(
-                "no resupply",
-                style = MaterialTheme.typography.bodyMedium,
-                color = dim,
-                modifier = Modifier.weight(1f),
-            )
-            if (status != null) {
-                val inGap = status == "In this gap now"
-                Text(
-                    status,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (inGap) FontWeight.Bold else FontWeight.Medium,
-                    color = if (inGap) Color.White else dim,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (inGap) gapRed else MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
-        }
-        Spacer(Modifier.size(8.dp))
-        // The mini route bar: the whole route as a thin line, the gap as a red segment at its true
-        // fraction, end dots at the bounding resupply, and a rider tick when mid-ride.
-        GapRouteBar(
-            gap = gap,
-            routeLengthMeters = routeLengthMeters,
-            progressMeters = progressMeters,
-            gapRed = gapRed,
-            trackColor = trackColor,
-            modifier = Modifier.fillMaxWidth().height(14.dp),
-        )
-        Spacer(Modifier.size(6.dp))
-        // The two bounding places, anchored under their ends of the bar (left = stock up, right =
-        // next supply) so the labels read as the dots they sit beneath. Each carries the along-route
-        // km of that end, so the card answers "where does the gap start / end" — the thing the old
-        // layout was missing.
-        Row(modifier = Modifier.fillMaxWidth()) {
-            GapBound(
-                caption = "Stock up",
-                atMeters = gap.startMeters,
-                poi = gap.startPoi,
-                fallback = "Start line",
-                alignEnd = false,
-                useImperial = useImperial,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.size(12.dp))
-            GapBound(
-                caption = "Next supply",
-                atMeters = gap.endMeters,
-                poi = gap.endPoi,
-                fallback = "Finish line",
-                alignEnd = true,
-                useImperial = useImperial,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-/**
- * The gap's mini-route bar: a thin full-route track with the no-resupply stretch painted as a red
- * segment between [ResupplyGap.startMeters]/[endMeters] (positioned by their fraction of the route),
- * capped by a dot at each bounding resupply, and a rider tick at [progressMeters] when mid-ride — so
- * the card shows WHERE on the route the gap sits at a glance, in the same visual language as the
- * overview timeline.
- */
-@Composable
-private fun GapRouteBar(
-    gap: ResupplyGap,
-    routeLengthMeters: Double,
-    progressMeters: Double?,
-    gapRed: Color,
-    trackColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val riderColor = Color(0xFFE53935)
-    androidx.compose.foundation.Canvas(modifier = modifier) {
-        val midY = size.height / 2f
-        val cap = 3.dp.toPx()                 // inset so end dots/tick aren't clipped at the edges
-        val axisL = cap
-        val axisR = size.width - cap
-        fun xAt(m: Double) = axisL + ((m / routeLengthMeters).coerceIn(0.0, 1.0).toFloat()) * (axisR - axisL)
-
-        // The full route as a faint track.
-        drawLine(trackColor, Offset(axisL, midY), Offset(axisR, midY), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-
-        // The gap stretch as a bold red segment.
-        val sx = xAt(gap.startMeters)
-        val ex = xAt(gap.endMeters)
-        drawLine(gapRed, Offset(sx, midY), Offset(ex, midY), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-
-        // End dots mark the bounding resupply (filled red ring so they read as "the place").
-        val dotR = 3.5.dp.toPx()
-        drawCircle(gapRed, radius = dotR, center = Offset(sx, midY))
-        drawCircle(gapRed, radius = dotR, center = Offset(ex, midY))
-
-        // Rider tick: a short vertical mark at the current position, so "where am I vs this gap"
-        // reads off the bar. Only when mid-ride and within the route.
-        progressMeters?.takeIf { it in 0.0..routeLengthMeters }?.let { p ->
-            val rx = xAt(p)
-            drawLine(
-                riderColor,
-                Offset(rx, midY - size.height / 2f),
-                Offset(rx, midY + size.height / 2f),
-                strokeWidth = 2.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-        }
-    }
-}
-
-/**
- * One end of the gap bar: a small grey caption ("Stock up" / "Next supply"), the along-route km of
- * that end as the bold anchor ([atMeters] — the "where" the old layout lacked), then the bounding
- * place's name + category. Aligned to its end of the bar ([alignEnd] right-aligns the next-supply
- * end). [fallback] stands in when the bound is a route end (no resupply there), where the km is still
- * the real 0 / finish position.
- */
-@Composable
-private fun GapBound(
-    caption: String,
-    atMeters: Double,
-    poi: Poi?,
-    fallback: String,
-    alignEnd: Boolean,
-    useImperial: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val cat = poi?.let { Category.ofType(it.type) }
-    val name = poi?.name?.takeIf { it.isNotBlank() } ?: cat?.label ?: fallback
-    val sub = if (poi != null && cat != null && !poi.name.isNullOrBlank()) cat.label else null
-    val align = if (alignEnd) Alignment.End else Alignment.Start
-    val textAlign = if (alignEnd) TextAlign.End else TextAlign.Start
-    Column(modifier = modifier, horizontalAlignment = align) {
-        Text(
-            caption,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = textAlign,
-        )
-        // The along-route position of this end — the "where" anchor, bolded so the card answers
-        // where the gap starts and ends at a glance.
-        Text(
-            formatDistance(atMeters, useImperial),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = textAlign,
-            maxLines = 1,
-        )
-        Text(
-            name,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = textAlign,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (sub != null) {
-            Text(
-                sub,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = textAlign,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        IconButton(onClick = onOpenSettings) {
+            Icon(Icons.Filled.Settings, contentDescription = "Settings")
         }
     }
 }
@@ -1406,11 +856,7 @@ private fun PoiRow(
 @Composable
 private fun StatusIcon(style: CategoryStyle, hours: OpeningHours.Hours?) {
     val status = remember(hours) { hours?.status() }
-    // Grey only for a GENUINELY seasonal schedule — a base week we parsed but with month-scoped
-    // rules dropped, so the firm open/closed could be off-season. An unparseable spec (rawFallback)
-    // or a place with no hours on record reports UNKNOWN below and draws nothing, per the rule that
-    // we never imply a status we don't have.
-    val seasonal = hours?.seasonal == true
+    val seasonal = hours?.rawFallback != null
     val badge: Color? = when {
         seasonal -> seasonalGrey
         status?.state == OpeningHours.OpenState.OPEN -> openGreen
@@ -1540,15 +986,18 @@ private fun StatChip(icon: androidx.compose.ui.graphics.vector.ImageVector, valu
 }
 
 /**
- * The POI's one-line subheading, under the name. Two mutually-exclusive forms, same row height:
+ * The POI's one-line subheading, the single line under the name. It folds together what used to be
+ * three separate things — the ETA clock (icon rail), the category label, and the "opens …" line —
+ * into this single line:
  *
  *   • With an arrival estimate: a clock-tinted ETA ("14:35") carrying the open-on-arrival verdict in
  *     COLOR (green open / amber tight / red closed / grey unknown), with a dim "· opens 14:00" /
- *     "· closes 18:00" trailer when there's a reopen/close edge worth naming. No category label —
- *     it'd be redundant with the icon, and the ETA is the more useful signal.
- *   • Without an estimate (nearby without a fix, or a route planned at home before the ride): the
- *     category label instead, so the line isn't naked — someone planning a route wants to see what
- *     each stop is.
+ *     "· closes 18:00" trailer when there's a reopen/close edge worth naming. The category is
+ *     dropped here — it'd be redundant with the icon, and the ETA is the more useful signal.
+ *   • Without an estimate (nearby without a fix, or a route planned at home before the ride): fall
+ *     back to the category label so the line isn't naked — someone planning a route wants to see
+ *     what each stop is. It can't clash with the ETA since the two never show together, and it's
+ *     still one line, so the row height is unchanged either way.
  */
 @Composable
 private fun PoiSubheading(poi: Poi, hours: OpeningHours.Hours?, arrival: java.util.Calendar?) {

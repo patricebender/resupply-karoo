@@ -26,3 +26,9 @@ gradle.properties.local
 
 # --- OS ---
 .DS_Store
+# --- Additional local build files ---
+**/.kotlin/
+**/build/
+**/.gradle/
+local.properties
+*.apk

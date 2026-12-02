@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -107,9 +108,9 @@ fun RegionsScreen(
         ConfirmDialog(
             icon = Icons.Filled.Delete,
             accent = MaterialTheme.colorScheme.error,
-            title = "Remove ${region.label}?",
-            message = "This deletes its downloaded places from the device. You can download it again later.",
-            confirmLabel = "Remove",
+            title = "Удалить ${region.label}?",
+            message = "Загруженные объекты этого региона будут удалены с устройства. Позже регион можно будет загрузить снова.",
+            confirmLabel = "Удалить",
             onConfirm = { onRemove(region); confirmRemove = null },
             onDismiss = { confirmRemove = null },
         )
@@ -128,23 +129,27 @@ fun RegionsScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        AppTopBar("Regions", onBack) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+            }
+            Text("Регионы", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             // On-demand manifest refresh: picks up a just-published region/update without the
             // once-per-process cadence or an app restart. While a fetch is in flight the button
             // becomes the same spinner the loading row shows, so it reads as "working" and can't
             // be double-tapped.
             if (manifestLoading) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp).padding(6.dp),
+                    modifier = Modifier.size(24.dp).padding(2.dp),
                     strokeWidth = 2.dp,
                 )
             } else {
-                AppHeaderAction(
-                    icon = Icons.Filled.Refresh,
-                    contentDescription = "Refresh region list",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    onClick = onRefresh,
-                )
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Обновить список регионов")
+                }
             }
         }
         HorizontalDivider()
@@ -157,7 +162,7 @@ fun RegionsScreen(
             Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.size(8.dp))
-                Text("Loading region list…", style = MaterialTheme.typography.bodyMedium)
+                Text("Загрузка списка регионов…", style = MaterialTheme.typography.bodyMedium)
             }
         }
 
@@ -183,7 +188,7 @@ fun RegionsScreen(
 
         LazyColumn(modifier = Modifier.weight(1f)) {
             if (yourRegions.isNotEmpty()) {
-                item(key = "sec-yours") { SectionLabel("Your regions") }
+                item(key = "sec-yours") { SectionLabel("Ваши регионы") }
                 items(yourRegions, key = { "yours-${it.id}" }) { region ->
                     RegionRow(
                         region = region,
@@ -203,7 +208,7 @@ fun RegionsScreen(
                     )
                     HorizontalDivider()
                 }
-                item(key = "sec-browse") { SectionLabel("Browse all") }
+                item(key = "sec-browse") { SectionLabel("Все регионы") }
             }
 
             tree.forEach { group ->
@@ -319,16 +324,16 @@ private fun WifiBanner(onWifi: Boolean, offline: Boolean) {
             offline -> {
                 bg = MaterialTheme.colorScheme.errorContainer
                 fg = MaterialTheme.colorScheme.onErrorContainer
-                text = "No connection. Connect to Wi‑Fi or your phone."
+                text = "Нет подключения. Подключитесь к Wi‑Fi или телефону."
             }
             onWifi -> {
                 bg = green; fg = Color.White
-                text = "Wi‑Fi connected. Downloads are fast."
+                text = "Wi‑Fi подключён. Загрузка будет быстрой."
             }
             else -> {
                 bg = MaterialTheme.colorScheme.surfaceVariant
                 fg = MaterialTheme.colorScheme.onSurfaceVariant
-                text = "Using phone. Turn on Wi‑Fi for a much faster download."
+                text = "Используется телефон. Включите Wi‑Fi для более быстрой загрузки."
             }
         }
         Row(

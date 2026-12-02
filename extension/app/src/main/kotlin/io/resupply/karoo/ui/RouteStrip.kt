@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.resupply.karoo.data.Poi
-import io.resupply.karoo.data.ResupplyGap
 import io.resupply.karoo.util.LatLng
 import io.resupply.karoo.util.haversine
 import kotlin.math.abs
@@ -113,9 +112,6 @@ fun RouteStrip(
     nearbyRadiusMeters: Int = 0,
     // Favorited POI ids: their dots get a small yellow star above them. Route timeline only.
     favoritePoiIds: Set<String> = emptySet(),
-    // Resupply gaps (stretches with no water/food resupply) to mark with a red bracket in a lane
-    // above the dots. Route timeline only; empty → no gap lane drawn. See [io.resupply.karoo.data.resupplyGaps].
-    gaps: List<ResupplyGap> = emptyList(),
     // Render the distance labels in miles/feet instead of km/m (resolved units mode).
     useImperial: Boolean = false,
     // Non-null → the strip is a scrubber: press/drag/tap reports the finger's position as a
@@ -179,23 +175,17 @@ fun RouteStrip(
         // overlaid on top (Canvas can't lay out text nicely).
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val fullWidth = maxWidth
-            // Three compact lanes stacked, at a FIXED height that never changes with gaps/favorites
-            // so the strip never bounces when the rider toggles a filter:
-            //  - a top lane for the rider bike glyph + favorite stars + the resupply-gap brackets —
-            //    all three share this ONE lane (they rarely coincide, and a gap bracket is a thin
-            //    underline that tucks under a star/bike without fighting it), so turning gaps on/off
-            //    adds/removes a drawing, never a lane;
-            //  - the dot zone (route track + splayed POI dots);
-            //  - the bottom lane: the UPWARD list bracket (⌈‾⌉) + 0km/total endpoint labels + pill.
+            // Three compact lanes stacked: a top lane for the rider bike glyph + favorite stars
+            // (so both ride above the dots and never touch them), the dot zone (route track +
+            // splayed POI dots), then the bottom lane carrying an UPWARD bracket (⌈‾⌉) embracing
+            // the visible window's dots, with the route's 0km/total endpoint labels at its far
+            // corners and the window range pill centered on it.
             val starLaneH = 16.dp
             val dotZoneH = 34.dp
             // Bottom lane: bracket underline (top) + endpoint labels + range pill below it.
             val rangeLaneH = 22.dp
             // Range pill half-width used only as a fallback before its real width is measured.
             val pillWidth = 56.dp
-            // Gap bracket color: a fixed high-chroma red that reads as a warning on both ride
-            // themes (same reasoning as the rider glyph red), not the theme accent.
-            val gapColor = Color(0xFFE53935)
 
             Canvas(
                 modifier = Modifier
@@ -213,33 +203,12 @@ fun RouteStrip(
             ) {
                 val left = 0f
                 val right = size.width
-                val starLaneTop = 0f                          // top lane is the first thing drawn
-                val laneTop = starLaneTop + starLaneH.toPx() // dot zone starts below the top lane
+                val laneTop = starLaneH.toPx()             // dot zone starts below the star lane
                 val dotLaneY = laneTop + dotZoneH.toPx() / 2f
                 val dotLaneBottom = laneTop + dotZoneH.toPx()  // dot zone / range lane boundary
                 fun xAt(frac: Float) = left + frac * (right - left)
 
                 if (!hasRoute) return@Canvas
-
-                // Resupply-gap brackets, drawn in the SAME top lane as the stars/bike (no dedicated
-                // gap lane — that's what made the strip bounce on toggle). A thin ⌊_⌋ clamp over each
-                // gap's fraction span with a faint red fill, hanging down toward the dots so a long
-                // no-resupply stretch reads at a glance. The "NN km" label is gone (the list banners
-                // carry it now); here it's just the bracket, tucked into the lane under any star/bike.
-                if (gaps.isNotEmpty()) {
-                    for (gap in gaps) {
-                        val sx = xAt((gap.startMeters / routeLengthMeters).coerceIn(0.0, 1.0).toFloat())
-                        val ex = xAt((gap.endMeters / routeLengthMeters).coerceIn(0.0, 1.0).toFloat())
-                        drawGapBracket(
-                            startX = sx,
-                            endX = ex,
-                            laneTop = starLaneTop,             // bar across the top of the lane
-                            left = left,
-                            right = right,
-                            color = gapColor,
-                        )
-                    }
-                }
 
                 val riderX = progressFrac?.let { xAt(it) }
 
@@ -291,11 +260,11 @@ fun RouteStrip(
                 // star at the same x paints over the bike — both stay visible.
                 riderX?.let { rx ->
                     val bikeSize = 14.dp.toPx()
-                    val bikeY = starLaneTop + starLaneH.toPx() / 2f
+                    val bikeY = starLaneH.toPx() / 2f
                     // Faint guide line from under the bike down to the track.
                     drawLine(
                         riderColor.copy(alpha = 0.45f),
-                        Offset(rx, starLaneTop + starLaneH.toPx()),
+                        Offset(rx, starLaneH.toPx()),
                         Offset(rx, dotLaneY),
                         strokeWidth = 1.5.dp.toPx(),
                     )
@@ -318,7 +287,7 @@ fun RouteStrip(
                 // the "you are here" bike and the favorite marker stay visible.
                 if (favoriteMarks.isNotEmpty()) {
                     val starRadius = 5.5.dp.toPx()
-                    val starY = starLaneTop + starLaneH.toPx() / 2f   // centered in the star lane
+                    val starY = starLaneH.toPx() / 2f        // centered in the top lane
                     for ((x, passed) in favoriteMarks) {
                         drawStar(
                             center = Offset(x, starY),
@@ -585,68 +554,6 @@ private fun DrawScope.drawRangeBracket(
         lineTo(sx, barY)
         lineTo(ex, barY)
         lineTo(ex, barY - rise)
-    }
-    drawPath(
-        bracket,
-        color = color,
-        style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
-    )
-}
-
-/**
- * Draws a resupply-gap bracket: a ⌊_⌋ clamp over the gap's along-route span (bar across the top with
- * short end ticks dropping a few dp toward the dots) and a faint red band under the bar. It shares
- * the top lane with the favorite stars / rider glyph, so the ticks are kept deliberately short to
- * ride ABOVE them without colliding. The downward orientation (opposite the upward blue list bracket
- * below the dots) keeps the two cues distinct even when they overlap. [laneTop] is the lane's top in
- * px (where the bar sits); [startX]/[endX] are the gap edges already mapped to screen x.
- */
-private fun DrawScope.drawGapBracket(
-    startX: Float,
-    endX: Float,
-    laneTop: Float,
-    left: Float,
-    right: Float,
-    color: Color,
-) {
-    val barY = laneTop                       // bar across the top of the lane
-    // Short, fixed end ticks — deliberately tiny so the bracket reads as a thin top rule that rides
-    // ABOVE the favorite stars/dots sharing this lane rather than dropping into them and colliding.
-    // (The old lane-height ticks clashed with the stars; the list banners carry the gap detail now,
-    // so the timeline only needs a light "here's a gap" mark.)
-    val drop = 3.dp.toPx()
-    val stroke = 2.5.dp.toPx()
-
-    // Hug the gap's true span: only a hairline-thin gap gets nudged out to a readable minimum, so
-    // the red end ticks sit right on the no-resupply stretch's start/end — tighter than the orange
-    // list bracket (which deliberately extends past the outer dot edges to embrace whole rows).
-    val minW = 6.dp.toPx()
-    val mid = (startX + endX) / 2f
-    val half = maxOf((endX - startX) / 2f, minW / 2f)
-    val sx = (mid - half).coerceAtLeast(left)
-    val ex = (mid + half).coerceAtMost(right)
-
-    // Faint red fill in a THIN band hanging just under the bar (down to the tick depth only, not the
-    // whole lane) so the gap span reads as a shaded hint without washing over the stars below it.
-    val corner = CornerRadius(2.dp.toPx())
-    drawPath(
-        Path().apply {
-            addRoundRect(
-                RoundRect(
-                    left = sx, top = barY, right = ex, bottom = barY + drop,
-                    topLeftCornerRadius = CornerRadius.Zero, topRightCornerRadius = CornerRadius.Zero,
-                    bottomLeftCornerRadius = corner, bottomRightCornerRadius = corner,
-                )
-            )
-        },
-        color = color.copy(alpha = 0.16f),
-    )
-    // The ⌊_⌋ clamp as ONE continuous path (drop → across → drop) with round joins/caps.
-    val bracket = Path().apply {
-        moveTo(sx, barY + drop)
-        lineTo(sx, barY)
-        lineTo(ex, barY)
-        lineTo(ex, barY + drop)
     }
     drawPath(
         bracket,

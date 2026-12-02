@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.BugReport
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -134,7 +136,6 @@ fun SettingsScreen(
     pois: List<Poi>,
     installedSummary: String,
     onDetourChange: (Int) -> Unit,
-    onResupplyGapChange: (Int) -> Unit,
     onCategoryToggle: (Category, Boolean) -> Unit,
     // Flip every category at once (the Categories header "all on / all off" switch).
     onAllCategoriesToggle: (Boolean) -> Unit,
@@ -205,23 +206,31 @@ fun SettingsScreen(
         // Top bar: back + title + a read-only Live chip (when live is active) + trashcan (route mode
         // only). The live *control* lives in a row below Categories now; this chip is indication
         // only. The trashcan greys out when there's nothing to clear or a build is running.
-        AppTopBar("Settings", onBack) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Text("Settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             if (liveActive) HeaderLiveChip()
             if (routeLoaded) {
                 // Route mode keeps a trashcan to clear this route's roadbook + favorites.
-                val clearEnabled = hasPins && !building
-                AppHeaderAction(
-                    icon = Icons.Filled.Delete,
-                    contentDescription = "Clear places",
-                    // Full error red when usable; disabled tint reads as "nothing to clear".
-                    tint = if (clearEnabled) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    },
-                    onClick = { showClearDialog = true },
-                    enabled = clearEnabled,
-                )
+                IconButton(onClick = { showClearDialog = true }, enabled = hasPins && !building) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "Clear places",
+                        // Full error red when usable; disabled tint reads as "nothing to clear".
+                        tint = if (hasPins && !building) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        },
+                    )
+                }
             }
         }
         // No progress banner — the rebuild icon carries the in-flight state. Only a build
@@ -312,18 +321,6 @@ fun SettingsScreen(
                     enabled = !building,
                 )
             }
-
-            Spacer(Modifier.height(20.dp))
-            SectionHeader("Resupply gap warning")
-            // Flags any stretch ≥ this with no water/food resupply (see [resupplyGaps]). Shown as red
-            // brackets on the overview timeline + a header warning. The threshold is unit-agnostic
-            // (meters); the label formats km/mi via the same formatter the detour slider uses.
-            ResupplyGapSlider(
-                meters = config.resupplyGapMeters,
-                enabled = !building,
-                useImperial = useImperial,
-                onChange = onResupplyGapChange,
-            )
 
             Spacer(Modifier.height(20.dp))
             AutoBuildRow(
@@ -524,59 +521,6 @@ private fun SafeWaterRow(checked: Boolean, enabled: Boolean, onToggle: (Boolean)
             Text(
                 "Taps, water tagged as drinkable, and graveyards (which usually have a tap). " +
                     "Sources of unconfirmed quality are hidden.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/**
- * The resupply-gap threshold slider: snaps to [ResupplyConfig.RESUPPLY_GAP_OPTIONS_METERS]
- * (10–100 km, 5 km steps) and shows the current value formatted per the rider's units (km/mi). Same
- * drag-commit discipline as the detour slider — the label + thumb follow the finger locally, but the
- * value is committed to config only on release, so dragging doesn't thrash the overview recompute.
- */
-@Composable
-private fun ResupplyGapSlider(
-    meters: Int,
-    enabled: Boolean,
-    useImperial: Boolean,
-    onChange: (Int) -> Unit,
-) {
-    val options = ResupplyConfig.RESUPPLY_GAP_OPTIONS_METERS
-    val currentIndex = options.indexOfFirst { it >= meters }
-        .let { if (it < 0) options.lastIndex else it }
-    var dragIndex by remember(currentIndex) { mutableStateOf<Float?>(null) }
-    val shownIndex = dragIndex ?: currentIndex.toFloat()
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            formatDistance(options[shownIndex.roundToInt().coerceIn(0, options.lastIndex)], useImperial),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Slider(
-            value = shownIndex,
-            onValueChange = { raw -> dragIndex = raw },
-            onValueChangeFinished = {
-                dragIndex?.let { raw ->
-                    onChange(options[raw.roundToInt().coerceIn(0, options.lastIndex)])
-                }
-                dragIndex = null
-            },
-            valueRange = 0f..options.lastIndex.toFloat(),
-            steps = options.size - 2,
-            enabled = enabled,
-        )
-        Row(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)) {
-            Icon(
-                Icons.Filled.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp).padding(top = 1.dp),
-            )
-            Spacer(Modifier.size(6.dp))
-            Text(
-                "Warns when a stretch this long has no water or food resupply.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

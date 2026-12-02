@@ -133,24 +133,19 @@ fun PoiDetailScreen(
         // rides at the trailing end of the same row (route mode only), mirroring the overview
         // header so the control reads as the same feature.
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppHeaderAction(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                tint = MaterialTheme.colorScheme.onSurface,
-                onClick = onBack,
-            )
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
             Spacer(Modifier.weight(1f))
-            AppHeaderAction(
-                icon = Icons.Filled.PinDrop,
-                contentDescription = "Navigate to this place",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = { showNavConfirm = true },
-            )
+            IconButton(onClick = { showNavConfirm = true }) {
+                Icon(
+                    Icons.Filled.PinDrop,
+                    contentDescription = "Navigate to this place",
+                )
+            }
             if (canFavorite) {
                 DetailStarToggle(
                     filled = isFavorite,
@@ -349,7 +344,7 @@ private fun DetailStarToggle(filled: Boolean, onClick: () -> Unit) {
         animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
         label = "detailStarScale",
     )
-    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+    IconButton(onClick = onClick) {
         Icon(
             imageVector = if (filled) Icons.Filled.Star else Icons.Outlined.StarBorder,
             contentDescription = if (filled) "Remove from favorites" else "Add to favorites",
@@ -803,11 +798,10 @@ private data class StatusPill(val text: String, val color: Color)
 /**
  * The "open on arrival" pill: the ETA clock time plus a verdict against the POI's hours at that
  * time — "ETA 14:35 · open" (green), "· tight" (amber, a close call), "· closed" (red), or a
- * plain "ETA 14:35" (grey) when there are no hours to judge. A ride that arrives on a later day
- * carries the weekday ("ETA Wed 14:35 …") so the clock isn't an ambiguous bare time.
+ * plain "ETA 14:35" (grey) when there are no hours to judge.
  */
 private fun etaPillFor(hours: OpeningHours.Hours?, arrival: java.util.Calendar): StatusPill {
-    val clock = io.resupply.karoo.data.formatEtaClockDated(arrival)
+    val clock = io.resupply.karoo.data.formatEtaClock(arrival)
     val status = hours?.arrivalStatus(arrival) ?: OpeningHours.ArrivalStatus.UNKNOWN
     return when (status) {
         OpeningHours.ArrivalStatus.OPEN -> StatusPill("ETA $clock · open", OpenGreen)

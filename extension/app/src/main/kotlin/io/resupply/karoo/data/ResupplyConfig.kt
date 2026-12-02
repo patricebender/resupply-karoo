@@ -96,14 +96,6 @@ data class ResupplyConfig(
      * [io.resupply.karoo.build.routeBuildKey]. Default on.
      */
     val liveSearchEnabled: Boolean = true,
-    /**
-     * Resupply-gap threshold in METERS: the route is flagged when a stretch this long (or longer)
-     * has no resupply point (see [io.resupply.karoo.data.resupplyGaps]). Stored unit-agnostic in
-     * meters; the UI formats it per the rider's km/mi preference. A render-time preference (drives
-     * the overview brackets + header warning), not a query input, so NOT part of
-     * [io.resupply.karoo.build.routeBuildKey]. Default 50 km.
-     */
-    val resupplyGapMeters: Int = DEFAULT_RESUPPLY_GAP_METERS,
 ) {
     /**
      * Whether [poi] should be shown under this config: its category must be enabled, and —
@@ -130,13 +122,6 @@ data class ResupplyConfig(
          */
         val DETOUR_OPTIONS_METERS = listOf(100, 250, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000)
         const val DEFAULT_DETOUR_METERS = 250
-
-        /**
-         * Selectable resupply-gap thresholds, 10–100 km in 5 km steps. The settings slider snaps
-         * to these; stored in meters so the value is unit-agnostic (formatted km/mi at display).
-         */
-        val RESUPPLY_GAP_OPTIONS_METERS = (10_000..100_000 step 5_000).toList()
-        const val DEFAULT_RESUPPLY_GAP_METERS = 50_000
 
         /**
          * A water POI is a *safe* source iff it's a tap (potable by definition), a graveyard

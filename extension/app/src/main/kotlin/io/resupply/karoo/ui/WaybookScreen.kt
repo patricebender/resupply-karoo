@@ -880,15 +880,21 @@ private fun Header(
             maxLines = 1,
         )
         Spacer(Modifier.size(8.dp))
+        // The flexible middle region: transient build feedback, and the "Live" chip. Both live
+        // INSIDE the weight(1f) box so they occupy slack without widening the row — otherwise, on
+        // the narrow Karoo screen, a chip placed between this box and the fixed action cluster
+        // pushed the edge-most gear off-screen (its tap slot lingered as dead space). The chip
+        // sits end-aligned so it reads just left of the action cluster, where it did before.
         Box(modifier = Modifier.weight(1f)) {
             // Transient build feedback only (the spinner).
             if (showStatusLine && buildState is BuildState.Building) BuildStatusLine(buildState)
+            // Live chip: nearby POIs auto-refresh as the rider moves, so there's no manual rebuild
+            // to offer — the chip replaces the old rebuild button, signalling "tracking you". A
+            // pulsing dot carries the motion. Manual rebuild lives in Settings for the route case.
+            if (nearbyLive) {
+                Box(modifier = Modifier.align(Alignment.CenterEnd)) { LiveChip() }
+            }
         }
-        // Live chip: nearby POIs auto-refresh as the rider moves, so there's no manual rebuild
-        // to offer — the chip replaces the old rebuild button, signalling "tracking you". A
-        // pulsing dot carries the motion; the header (unlike the band) has room for it beside
-        // the settings gear. Manual rebuild lives in Settings for the route case.
-        if (nearbyLive) LiveChip()
         // The header action cluster: DANGER (!) — STAR — GEAR. Three equal 36dp touch slots, each
         // holding the SAME 26dp glyph — the slot hugs the glyph (just ~5dp of padding each side) so the
         // icons sit close together with tight, even spacing, not marooned in oversized boxes. The whole

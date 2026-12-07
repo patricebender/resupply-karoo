@@ -67,3 +67,16 @@ fun NavigationState.keepsRouteLoaded(): Boolean =
  */
 fun RouteState.keepsRouteLoaded(): Boolean =
     this is RouteState.Loaded || this is RouteState.Detour
+
+/**
+ * Whether live (nearby) search is in charge right now — the single precedence rule shared by the
+ * extension runtime, the activity UI and the data field so they can't disagree on the mode.
+ *
+ * A loaded route ALWAYS takes precedence: with a route on, live runs only when the rider has
+ * explicitly forced it over that route ([forceLiveOverRoute], a transient in-memory override that
+ * resets on route change/removal). Route-less, the rider's persisted preference
+ * ([liveSearchEnabled]) decides. So loading a route defaults to route mode regardless of the
+ * persisted preference, and removing the route falls back to that preference.
+ */
+fun effectiveLive(routeLoaded: Boolean, forceLiveOverRoute: Boolean, liveSearchEnabled: Boolean): Boolean =
+    if (routeLoaded) forceLiveOverRoute else liveSearchEnabled

@@ -86,14 +86,16 @@ data class ResupplyConfig(
      */
     val autoBuild: Boolean = true,
     /**
-     * Live (nearby) search on/off — ONE preference across both modes, so "live mode is live mode"
-     * whether or not a route is loaded. Route-less: on → the background refresher keeps nearby
-     * places fresh as you ride; off → it stands down (the pre-search invitation). Route mode: on →
-     * live nearby search over the loaded route (the route roadbook stays cached and is restored the
-     * moment it's turned off, no rebuild); off → the route roadbook shows. Persisted and sticky —
-     * survives restarts and route loads; only the rider re-enables it (the Settings toggle or the
-     * overview Find button). A view/behavior preference, not a query input, so NOT part of
-     * [io.resupply.karoo.build.routeBuildKey]. Default on.
+     * Live (nearby) search preference for the ROUTE-LESS case: on → the background refresher keeps
+     * nearby places fresh as you ride; off → it stands down (the pre-search invitation). Persisted
+     * and sticky — survives restarts.
+     *
+     * A loaded route always takes PRECEDENCE over this preference (see [effectiveLive]): loading a
+     * route shows the route roadbook regardless of this value, and removing the route falls back to
+     * it. The rider can still force live search over a loaded route, but that is a transient
+     * in-memory override ([io.resupply.karoo.data.ResupplyRepository.forceLiveOverRoute]) that resets
+     * on route change/removal and never touches this preference. A view/behavior preference, not a
+     * query input, so NOT part of [io.resupply.karoo.build.routeBuildKey]. Default on.
      */
     val liveSearchEnabled: Boolean = true,
     /**

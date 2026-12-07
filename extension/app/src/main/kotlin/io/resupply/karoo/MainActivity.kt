@@ -45,6 +45,7 @@ import io.resupply.karoo.data.ResupplyRepository
 import io.resupply.karoo.data.RoadbookCache
 import io.resupply.karoo.data.RouteState
 import io.resupply.karoo.data.WikipediaClient
+import io.resupply.karoo.data.effectiveLive
 import io.resupply.karoo.data.keepsRouteLoaded
 import io.resupply.karoo.data.toRouteState
 import io.resupply.karoo.extension.toSymbol
@@ -270,8 +271,15 @@ class MainActivity : ComponentActivity() {
         val route by routeState.collectAsStateWithLifecycle()
         val rider by riderLocation.collectAsStateWithLifecycle()
         val nearbyLive by repository.nearbyLive.collectAsStateWithLifecycle()
-        // Live search on/off — the single persisted preference, read straight from config.
-        val liveEnabled = config.liveSearchEnabled
+        val forceLiveOverRoute by repository.forceLiveOverRoute.collectAsStateWithLifecycle()
+        // Whether live search is in charge right now — a loaded route takes precedence (see
+        // [effectiveLive]): routed → the transient force-over-route override; route-less → the
+        // persisted preference. Drives every "live on/off" look in the UI (overview + Settings).
+        val liveEnabled = effectiveLive(
+            routeLoaded = route.keepsRouteLoaded(),
+            forceLiveOverRoute = forceLiveOverRoute,
+            liveSearchEnabled = config.liveSearchEnabled,
+        )
         // Live position along the route, mirroring the field's math
         // (UpcomingPoisDataType): route length − distance-to-destination. Null when we
         // have no route or no live stream — the overview then drops the position cues.
@@ -352,9 +360,10 @@ class MainActivity : ComponentActivity() {
                     lifecycleScope.launch { configStore.setFavoritesOnly(!config.favoritesOnly) }
                 },
                 onBuild = ::runBuild,
-                // Turning live on from the overview just arms the persisted preference — the
-                // refresher searches on the next GPS tick. No build, so it never greys out the UI.
-                onEnableLive = { enableLiveSearch(true) },
+                // Turning live on from the overview (route-less only face) arms the route-less
+                // preference — the refresher searches on the next GPS tick. No build, so it never
+                // greys out the UI.
+                onEnableLive = { enableLiveSearch(on = true, routeLoaded = route.keepsRouteLoaded()) },
                 onOpenSettings = { screen = Screen.Settings },
                 onOpenRegions = { screen = Screen.Regions(returnTo = Screen.Waybook) },
                 onOpenPoi = { screen = Screen.Detail(it.id) },
@@ -444,11 +453,12 @@ class MainActivity : ComponentActivity() {
                             configStore.clearCurrentRouteKey()
                         }
                     },
-                    // Live search is just a persisted preference: write it and let the extension's
-                    // watchLiveSearch own every roadbook/visibility effect (clear, restore, Live flag).
-                    // No build is kicked off here — a build sets BuildState.Building, which would grey
-                    // out the build-input settings rows until it lands.
-                    onToggleLive = { turnOn -> enableLiveSearch(turnOn) },
+                    // Live search toggle: route-less writes the persisted preference, routed writes
+                    // the transient force-over-route override. Either way the extension owns every
+                    // roadbook/visibility effect (clear, restore, Live flag). No build is kicked off
+                    // here — a build sets BuildState.Building, which would grey out the build-input
+                    // settings rows until it lands.
+                    onToggleLive = { turnOn -> enableLiveSearch(on = turnOn, routeLoaded = route.keepsRouteLoaded()) },
                     onOpenRegions = { screen = Screen.Regions(returnTo = Screen.Settings) },
                     onOpenPrivacy = { screen = Screen.PrivacyData },
                     onOpenFeedback = { screen = Screen.Feedback },
@@ -641,16 +651,25 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Turn live (nearby) search on/off by writing the persisted preference. Deliberately does NOT
-     * build: the extension's watchLiveSearch owns the roadbook effects (clear/restore/Live flag) and
-     * the background refresher starts searching on its own, so flipping the preference never enters a
-     * BuildState.Building that would grey out the build-input settings rows. The lone UI nicety is
-     * clearing a stale build error on ON, so the overview shows the searching face rather than a
-     * leftover error while the refresher spins up (the refresher also clears it once a fix arrives,
-     * but not before — so we do it here for the no-fix case).
+     * Turn live (nearby) search on/off. A loaded route takes precedence over the persisted
+     * preference, so the toggle writes a different knob depending on context:
+     *  - route-less → the persisted [ResupplyConfig.liveSearchEnabled] (sticky, survives restarts);
+     *  - route loaded → the transient [ResupplyRepository.forceLiveOverRoute] override (in-memory,
+     *    reset by the extension on route change/removal), so forcing live over a route never changes
+     *    the rider's route-less preference.
+     * Deliberately does NOT build: the extension's watchers own the roadbook effects
+     * (clear/restore/Live flag) and the background refresher starts searching on its own, so flipping
+     * never enters a BuildState.Building that would grey out the build-input settings rows. The lone
+     * UI nicety is clearing a stale build error on ON, so the overview shows the searching face rather
+     * than a leftover error while the refresher spins up (the refresher also clears it once a fix
+     * arrives, but not before — so we do it here for the no-fix case).
      */
-    private fun enableLiveSearch(on: Boolean) {
-        lifecycleScope.launch { configStore.setLiveSearchEnabled(on) }
+    private fun enableLiveSearch(on: Boolean, routeLoaded: Boolean) {
+        if (routeLoaded) {
+            repository.setForceLiveOverRoute(on)
+        } else {
+            lifecycleScope.launch { configStore.setLiveSearchEnabled(on) }
+        }
         if (on && repository.buildState.value is BuildState.Error) {
             repository.setBuildState(BuildState.Idle)
         }

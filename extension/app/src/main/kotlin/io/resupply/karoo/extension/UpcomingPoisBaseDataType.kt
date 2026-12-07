@@ -22,6 +22,7 @@ import io.resupply.karoo.data.ResupplyRepository
 import io.resupply.karoo.data.RouteState
 import io.resupply.karoo.data.UpcomingPoi
 import io.resupply.karoo.data.aheadMetersFor
+import io.resupply.karoo.data.effectiveLive
 import io.resupply.karoo.data.favoritesUpcoming
 import io.resupply.karoo.data.formatDetour
 import io.resupply.karoo.data.formatKm
@@ -123,11 +124,19 @@ abstract class UpcomingPoisBaseDataType(
         val unitFlow = karooSystem.userProfileFlow()
             .map { it.preferredUnit.distance == UserProfile.PreferredUnit.UnitType.IMPERIAL }
             .onStart { emit(false) }
-        // liveSearchEnabled + buildState folded into one flow so the live combine stays at its 5-arg
-        // typed overload. buildState drives the "building resupply points" loading state that
-        // replaces the "Tap to build" prompt while an (auto- or manual) build is in flight.
-        val liveBuildFlow = combine(repository.liveSearchEnabled, repository.buildState) { live, bs ->
-            live to bs
+        // Effective live-search state + buildState folded into one flow so the live combine stays at
+        // its 5-arg typed overload. "Effective" applies the precedence rule ([effectiveLive]): a
+        // loaded route wins, so the field shows the route roadbook unless the rider has forced live
+        // over it — matching the extension's own mode decision rather than the raw route-less
+        // preference. buildState drives the "building resupply points" loading state that replaces the
+        // "Tap to build" prompt while an (auto- or manual) build is in flight.
+        val liveBuildFlow = combine(
+            repository.routeLoaded,
+            repository.forceLiveOverRoute,
+            repository.liveSearchEnabled,
+            repository.buildState,
+        ) { routeLoaded, force, pref, bs ->
+            effectiveLive(routeLoaded, force, pref) to bs
         }
         val liveFlow = combine(
             progressFlow, routeFlow, locationFlow, unitFlow, liveBuildFlow,

@@ -65,14 +65,18 @@ class ResupplyExtension : KarooExtension("resupply", BuildConfig.VERSION_NAME) {
     // build is a deliberate one-shot along a fixed polyline). Atomic: written by the nav
     // consumer thread, read by the refresher loop.
     private val routeLoaded = java.util.concurrent.atomic.AtomicBoolean(false)
-    // Live (nearby) search on/off — the single persisted preference (ResupplyConfig.liveSearchEnabled),
-    // mirrored into an Atomic so the refresher/ticker/radius loops read it synchronously without
-    // collecting the flow. It governs BOTH modes: route-less it gates the background refresh, and
-    // over a loaded route it means "search nearby instead of the route" (the nav watcher then leaves
-    // the live set alone). See [liveActive]. Seeded false and hydrated by [watchLiveSearch] the
-    // moment the stored value lands — so a cold boot never fires a nearby query before we know the
-    // rider's preference (which would show resupply the moment they wanted it off; cf. issue #152).
+    // The rider's ROUTE-LESS live preference (ResupplyConfig.liveSearchEnabled), mirrored into an
+    // Atomic so the refresher/ticker/radius loops read it synchronously without collecting the flow.
+    // It only decides the route-less mode; a loaded route takes precedence (see [liveActive] /
+    // [forceLiveOverRoute]). Seeded false and hydrated by [watchLiveSearch] the moment the stored
+    // value lands — so a cold boot never fires a nearby query before we know the rider's preference
+    // (which would show resupply the moment they wanted it off; cf. issue #152).
     private val liveEnabled = java.util.concurrent.atomic.AtomicBoolean(false)
+    // Transient override: "force live (nearby) search over the loaded route". NOT persisted; set by
+    // the in-route live toggle and reset to false by [watchNavState] on every route change/removal,
+    // so a loaded route always defaults to route mode and the route-less preference takes back over
+    // once there's no route. Only meaningful while a route is loaded. See [liveActive].
+    private val forceLiveOverRoute = java.util.concurrent.atomic.AtomicBoolean(false)
     // Identity of the last route we saw navigating (name + distance), so we can tell a genuine
     // route *change* from repeated events for the same route. Null when route-less.
     @Volatile private var lastRouteKey: String? = null
@@ -105,6 +109,7 @@ class ResupplyExtension : KarooExtension("resupply", BuildConfig.VERSION_NAME) {
             if (connected) {
                 watchNavState()
                 watchLiveSearch()
+                watchForceLiveOverRoute()
                 startNearbyRefresher()
                 startRadiusChangeWatcher()
                 startNearbyTicker()
@@ -133,15 +138,8 @@ class ResupplyExtension : KarooExtension("resupply", BuildConfig.VERSION_NAME) {
             // routeLoaded and the nearby refresher would wrongly start live mode mid-detour. Live
             // engages only when the route is genuinely removed (Idle). See [keepsRouteLoaded].
             val nowRouting = state.keepsRouteLoaded()
-            if (state is OnNavigationState.NavigationState.NavigatingRoute && !liveEnabled.get()) {
-                // A route loading with live search OFF ends any route-less live display: drop the
-                // "Live" flag NOW (not on the next location tick) so the header can't briefly show
-                // the nearby "Live" chip alongside route-mode UI. With live ON we keep it — the
-                // refresher is genuinely tracking the rider over the route. Live search is a persisted
-                // preference now, so a route load never silently re-enables it.
-                repository.setNearbyLive(false)
-            }
             routeLoaded.set(nowRouting)
+            repository.setRouteLoadedMirror(nowRouting)
 
             // A detour to a tapped POI (NavigatingToDestination) drops the route context from the
             // event, but the original route is still loaded underneath and resumes when the detour
@@ -165,30 +163,50 @@ class ResupplyExtension : KarooExtension("resupply", BuildConfig.VERSION_NAME) {
                     val key = "${state.name}|${state.routeDistance}"
                     if (key != lastRouteKey) {
                         lastRouteKey = key
+                        // A new/changed route always starts in route mode: drop any transient
+                        // force-live-over-route override from the previous route so the roadbook —
+                        // not a nearby set — is what loads. (A repeated event for the SAME route
+                        // doesn't reach here, so a forced-live session the rider just enabled on this
+                        // route survives mid-ride re-emits.)
+                        forceLiveOverRoute.set(false)
+                        repository.setForceLiveOverRoute(false)
+                        // Route mode now owns the roadbook: drop the nearby "Live" flag NOW (not on
+                        // the next location tick) so the header can't briefly show the nearby "Live"
+                        // chip alongside route-mode UI after leaving a route-less live session.
+                        repository.setNearbyLive(false)
                         // Always hand the new/changed route to realizeRoadbookForRoute — it is the
                         // single authority on the outcome and re-reads the live-search state itself
-                        // (sticky live → leave the live set alone; live off → promote the cache or
-                        // auto-build). Gating here on liveEnabled would reintroduce a race: this
-                        // runs on the nav IPC thread while liveEnabled is mirrored asynchronously by
-                        // watchLiveSearch, so a route event arriving just after a toggle-off could
-                        // read a stale "true" and silently skip the auto-build, leaving the rider to
-                        // tap "Find places". Deferring the decision to realization time removes that
-                        // window.
+                        // (forced live → leave the live set alone; otherwise promote the cache or
+                        // auto-build). Gating here on the mirrored flags would reintroduce a race:
+                        // this runs on the nav IPC thread while they're mirrored asynchronously, so a
+                        // route event arriving just after a toggle could read a stale value and
+                        // silently skip the auto-build, leaving the rider to tap "Find places".
+                        // Deferring the decision to realization time removes that window.
                         realizeRoadbookForRoute(state)
                     }
                 }
 
                 is OnNavigationState.NavigationState.Idle -> {
-                    // Navigation truly ended (not a detour). Drop a stale route roadbook so the
-                    // overview returns to its build prompt for the next context. A route-less
-                    // (nearby) set stays — it's location-scoped, not route-scoped. While live search
-                    // is on, the shown set is a live (nearby) set, not the route's — leave it be; the
-                    // refresher keeps it fresh and route end just means there's no route to restore.
-                    if (!liveEnabled.get() && lastRouteKey != null && repository.pois.value.isNotEmpty()) {
+                    // Navigation truly ended (not a detour). The route no longer takes precedence, so
+                    // we fall back to the rider's route-less preference. Either way the route's
+                    // roadbook must go NOW — leaving it would strand route-positioned POIs (anchored
+                    // to the route strip, framed as "distance along route") on a route that no longer
+                    // exists until the next GPS tick happened to swap them. Drop any force-over-route
+                    // override too — it was scoped to the route that just ended.
+                    //   - live OFF → clear to the pre-search invitation, done.
+                    //   - live ON  → clear AND reset lastFetchCenter so the refresher refetches from
+                    //                scratch; the overview shows the searching / "Waiting for GPS"
+                    //                face until it repopulates (mirrors watchLiveSearch's ON branch).
+                    forceLiveOverRoute.set(false)
+                    repository.setForceLiveOverRoute(false)
+                    if (lastRouteKey != null && repository.pois.value.isNotEmpty()) {
                         Timber.d("navigation ended → clearing route roadbook")
                         repository.clear()
                         repository.setBuildState(BuildState.Idle)
                     }
+                    // routeLoaded is already false here, so liveActive() reads the persisted
+                    // route-less preference; reset the refetch center so live mode starts clean.
+                    if (liveActive()) lastFetchCenter = null
                     lastRouteKey = null
                     lastRoute = null
                 }
@@ -197,29 +215,36 @@ class ResupplyExtension : KarooExtension("resupply", BuildConfig.VERSION_NAME) {
     }
 
     /**
-     * Whether the nearby refresher is in charge. Live search is now ONE preference governing both
-     * modes, so this is simply [liveEnabled]: on → the refresher runs (route-less, or forced over a
-     * loaded route); off → a route owns the roadbook (or route-less shows the pre-search invitation)
-     * and the nearby loops stand down.
+     * Whether the nearby refresher is in charge right now — the precedence rule (see [effectiveLive]):
+     * a loaded route wins, so with a route on the refresher runs only when the rider forced live over
+     * it ([forceLiveOverRoute]); route-less it follows the persisted preference ([liveEnabled]). Off →
+     * a route owns the roadbook (or route-less shows the pre-search invitation) and the nearby loops
+     * stand down. Read synchronously by the refresher/ticker/radius loops and the realization guard.
      */
-    private fun liveActive(): Boolean = liveEnabled.get()
+    private fun liveActive(): Boolean =
+        io.resupply.karoo.data.effectiveLive(
+            routeLoaded = routeLoaded.get(),
+            forceLiveOverRoute = forceLiveOverRoute.get(),
+            liveSearchEnabled = liveEnabled.get(),
+        )
 
     /**
-     * Single owner of the live-search preference's runtime effects. Follows the persisted
+     * Single owner of the persisted route-less preference's runtime effects. Follows
      * [ResupplyConfig.liveSearchEnabled], mirrors it into the [liveEnabled] Atomic the nearby loops
-     * read and the repository's read-side flow, and handles the OFF transition:
-     *  - route loaded → restore that route's cached roadbook ([realizeRoadbookForRoute]), no rebuild;
-     *  - route-less → clear the shown nearby set and return to the pre-search state.
-     * Turning it ON clears the shown set (route-owned or a prior build) and resets the refetch
-     * center, so the nearby face starts clean while the refresher takes over — the refresher only
-     * swaps the set on a GPS tick after the rider moves, which may never come when stationary / with
-     * no fix, so without the clear the old route's POIs would leak into live mode.
+     * read and the repository's read-side flow. Because a loaded route takes precedence, flipping the
+     * persisted preference only drives live state when route-less — the in-route toggle writes the
+     * transient [forceLiveOverRoute] override instead, whose effects live in [watchForceLiveOverRoute].
      *
-     * The UI only writes the preference (via ConfigStore); every roadbook/visibility effect of
-     * flipping it lives here, so there's one place that reacts no matter where the toggle came from
-     * (Settings, the overview button, or a future caller). The first emission is the *stored* value
-     * (not a neutral default), so it only hydrates — no clear/restore — and genuine transitions after
-     * that drive the side effects.
+     * Route-less transitions:
+     *  - OFF → return to the pre-search state (clear the nearby set), drop the "Live" flag.
+     *  - ON → clear the shown set and reset the refetch center so the nearby face starts clean while
+     *    the refresher takes over (it only swaps the set on a GPS tick after the rider moves, which
+     *    may never come stationary / with no fix, so without the clear a prior build would linger).
+     *
+     * With a route loaded a persisted flip changes nothing on screen (route mode owns the roadbook):
+     * we only update the mirrors. The new preference takes effect once the route is removed. The
+     * first emission is the *stored* value (not a neutral default), so it only hydrates — no
+     * clear/restore — and genuine transitions after that drive the side effects.
      */
     private fun watchLiveSearch() {
         scope.launch {
@@ -236,37 +261,69 @@ class ResupplyExtension : KarooExtension("resupply", BuildConfig.VERSION_NAME) {
                         seeded = true
                         return@collect
                     }
+                    // A loaded route takes precedence: the persisted preference doesn't drive live
+                    // state while routing, so don't touch the shown roadbook. It only matters again
+                    // once the route is removed (handled by the nav watcher's Idle fallback).
+                    if (routeLoaded.get()) return@collect
                     if (!enabled) {
-                        // Live turned OFF. Drop the "Live" flag NOW, not on the next location tick:
-                        // with a route loaded the refresher stands down (liveActive is false) and
-                        // won't fire setNearbyLive(false) until the rider moves — so a stale "Live"
-                        // chip would otherwise linger in the header after toggling off while
-                        // stationary.
+                        // Route-less, live OFF: return to the pre-search state. Drop the "Live" flag
+                        // NOW, not on the next location tick — the refresher stands down (liveActive
+                        // is false) and won't fire setNearbyLive(false) until the rider moves, so a
+                        // stale "Live" chip would otherwise linger after toggling off while stationary.
                         repository.setNearbyLive(false)
-                        val route = lastRoute
-                        if (route != null) {
-                            // Back to route mode: re-show the loaded route's cached roadbook.
-                            realizeRoadbookForRoute(route)
-                        } else {
-                            // Route-less: return to the pre-search state (clear the nearby set).
-                            if (repository.pois.value.isNotEmpty()) repository.clear()
-                            repository.setBuildState(BuildState.Idle)
-                        }
+                        if (repository.pois.value.isNotEmpty()) repository.clear()
+                        repository.setBuildState(BuildState.Idle)
                     } else {
-                        // Live turned ON. Reset the shown set NOW so the nearby face starts clean:
-                        // whatever is in [repository.pois] belongs to the route we're leaving (or a
-                        // prior build), and from here on the refresher owns the set — but it only
-                        // replaces it on a GPS location tick after the rider moves. Stationary or
-                        // with no fix (indoors, no reception), that tick may never come, so without
-                        // this clear the old route's POIs leak into live mode and the nav watcher
-                        // (which stands down while live is on) never clears them — persisting a stale
-                        // overview through route removal and route changes until live is toggled off.
-                        // Mirror the route-less OFF branch; reset lastFetchCenter so the next fix
-                        // refetches from scratch. The overview then shows "Waiting for GPS signal"
-                        // (or the searching face) until the refresher repopulates.
+                        // Route-less, live ON: reset the shown set NOW so the nearby face starts
+                        // clean. Whatever is in [repository.pois] belongs to a prior build; from here
+                        // the refresher owns the set, but it only replaces it on a GPS tick after the
+                        // rider moves (never, if stationary / no fix), so without this clear the old
+                        // POIs leak into live mode. Reset lastFetchCenter so the next fix refetches
+                        // from scratch; the overview shows "Waiting for GPS signal" until it repopulates.
                         lastFetchCenter = null
                         if (repository.pois.value.isNotEmpty()) repository.clear()
                         repository.setBuildState(BuildState.Idle)
+                    }
+                }
+        }
+    }
+
+    /**
+     * Owner of the transient [forceLiveOverRoute] override's runtime effects — the in-route "search
+     * nearby over the loaded route" toggle. The override only matters with a route loaded (it's reset
+     * by the nav watcher on route change/removal), so the first emission is a seed and genuine flips
+     * drive the same clear/restore the route-less preference does, but against the loaded route:
+     *  - ON → clear the route roadbook and reset the refetch center so the nearby face starts clean
+     *    and the refresher takes over.
+     *  - OFF → restore THIS route's cached roadbook via [realizeRoadbookForRoute] (no rebuild).
+     *
+     * Observing the repository flow (written by the activity/field) keeps one place reacting no
+     * matter where the toggle came from, mirroring [watchLiveSearch].
+     */
+    private fun watchForceLiveOverRoute() {
+        scope.launch {
+            var seeded = false
+            // StateFlow already conflates equal values, so no distinctUntilChanged needed.
+            repository.forceLiveOverRoute
+                .collect { force ->
+                    if (!seeded) {
+                        seeded = true
+                        return@collect
+                    }
+                    // Only meaningful with a route loaded; the nav watcher resets it to false on
+                    // route change/removal (which re-enters route mode on its own), so a reset while
+                    // route-less is a no-op here.
+                    if (!routeLoaded.get()) return@collect
+                    if (force) {
+                        // Forcing live over the route: clear the route roadbook and let the refresher
+                        // repopulate from the next fix. Same rationale as watchLiveSearch's ON branch.
+                        lastFetchCenter = null
+                        if (repository.pois.value.isNotEmpty()) repository.clear()
+                        repository.setBuildState(BuildState.Idle)
+                    } else {
+                        // Back to route mode: drop the "Live" flag now and re-show the route roadbook.
+                        repository.setNearbyLive(false)
+                        lastRoute?.let { realizeRoadbookForRoute(it) }
                     }
                 }
         }
@@ -284,11 +341,12 @@ class ResupplyExtension : KarooExtension("resupply", BuildConfig.VERSION_NAME) {
      */
     private fun realizeRoadbookForRoute(state: OnNavigationState.NavigationState.NavigatingRoute) {
         scope.launch {
-            // Authoritative live-search read at realization time (not on the caller's thread): while
-            // live search is on, the shown set is a nearby set the refresher owns, sticky across
-            // route changes — don't promote/clear/auto-build for the route. Turning live off later
-            // re-enters here via watchLiveSearch and restores THIS route's roadbook.
-            if (liveEnabled.get()) return@launch
+            // Authoritative live read at realization time (not on the caller's thread): if the rider
+            // has forced live over this route, the shown set is a nearby set the refresher owns —
+            // don't promote/clear/auto-build for the route. Turning the force off later re-enters
+            // here via watchForceLiveOverRoute and restores THIS route's roadbook. (liveActive() with
+            // a route loaded is exactly forceLiveOverRoute.)
+            if (liveActive()) return@launch
             val config = configStore.config.first()
             val regions = configStore.installedRegions.first()
             val hit = promoteCachedRoadbook(
@@ -302,10 +360,10 @@ class ResupplyExtension : KarooExtension("resupply", BuildConfig.VERSION_NAME) {
                 configStore = configStore,
             )
             if (!hit) {
-                // Re-check liveEnabled: the early return above covers live-on at entry, but this
-                // coroutine suspended on config/region reads, so live could have flipped on since —
-                // never auto-build into a live session.
-                if (config.autoBuild && !liveEnabled.get()) {
+                // Re-check the live state: the early return above covers forced-live at entry, but
+                // this coroutine suspended on config/region reads, so the force could have flipped on
+                // since — never auto-build into a live session.
+                if (config.autoBuild && !liveActive()) {
                     // New route, nothing cached, auto-build on → build it for the rider with no tap.
                     // Same known-route path the radius watcher uses (won't fall through to a nearby
                     // build if nav state doesn't re-emit) and serialized through BuildController's

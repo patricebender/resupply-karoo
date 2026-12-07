@@ -45,7 +45,8 @@ class ConfigStore(private val context: Context) {
         // first-run write or a surprise flip.
         val autoBuild = prefs[AUTO_BUILD_KEY] ?: true
         // Absent key reads as on, so existing installs keep live search on without a first-run
-        // write or a surprise flip. One preference for both modes (route-less + forced-over-route).
+        // write or a surprise flip. The route-less preference; a loaded route takes precedence (the
+        // forced-over-route override is transient, not stored here). See [effectiveLive].
         val liveSearchEnabled = prefs[LIVE_SEARCH_KEY] ?: true
         // Absent key reads as the 50 km default, so existing installs get gap warnings without a
         // first-run write. Stored in meters; the UI formats per the rider's unit preference.
@@ -97,7 +98,7 @@ class ConfigStore(private val context: Context) {
         context.dataStore.edit { it[AUTO_BUILD_KEY] = enabled }
     }
 
-    /** Turn live (nearby) search on/off — the single preference the extension's refresher reads. */
+    /** Turn route-less live (nearby) search on/off — the persisted preference the refresher reads. */
     suspend fun setLiveSearchEnabled(enabled: Boolean) {
         context.dataStore.edit { it[LIVE_SEARCH_KEY] = enabled }
     }

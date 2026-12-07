@@ -1,8 +1,11 @@
 package io.resupply.karoo.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -21,18 +24,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -61,14 +64,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.resupply.karoo.build.BuildState
@@ -159,6 +165,9 @@ fun SettingsScreen(
     onInstallUpdate: () -> Unit,
     onAllowInstalls: () -> Unit,
     onRetryCheck: () -> Unit,
+    // A newer release is available → surface a top-bar shortcut (next to the trashcan) that jumps
+    // the scroll down to the Update section, so the rider doesn't have to hunt for it.
+    updateAvailable: Boolean,
     onClear: () -> Unit,
     // Toggle live search. Route-less: true = resume (fresh search + tracking), false = pause →
     // pre-search state. Route mode: true = force nearby search over the route (route roadbook kept,
@@ -176,6 +185,17 @@ fun SettingsScreen(
     val hasPins = pois.isNotEmpty()
     // The trashcan asks before wiping — clearing also forgets this route's saved favorites.
     var showClearDialog by remember { mutableStateOf(false) }
+    // The Update section's Y offset within the scroll column (captured via onGloballyPositioned),
+    // and a one-shot request to scroll there — set by the top-bar update shortcut, consumed once
+    // the position is known so the list animates down to the section.
+    var updateSectionY by remember { mutableStateOf(0) }
+    var scrollToUpdate by remember { mutableStateOf(false) }
+    LaunchedEffect(scrollToUpdate, updateSectionY) {
+        if (scrollToUpdate && updateSectionY > 0) {
+            scrollState.animateScrollTo(updateSectionY)
+            scrollToUpdate = false
+        }
+    }
     // Per-category badge counts of the *visible* POIs (same gate as the map/overview), so the
     // water badge reflects the safe subset and every badge tracks its toggle without a rebuild.
     // Once a build exists, seed every enabled category to 0 so one that resolves to nothing under
@@ -207,6 +227,11 @@ fun SettingsScreen(
         // only. The trashcan greys out when there's nothing to clear or a build is running.
         AppTopBar("Settings", onBack) {
             if (liveActive) HeaderLiveChip()
+            // Update shortcut: when a newer release is waiting, a playful accent sparkle jumps the
+            // scroll straight to the Update section. Only shown when there's actually one to go to.
+            if (updateAvailable) {
+                UpdateSparkleAction(onClick = { scrollToUpdate = true })
+            }
             if (routeLoaded) {
                 // Route mode keeps a trashcan to clear this route's roadbook + favorites.
                 val clearEnabled = hasPins && !building
@@ -339,18 +364,25 @@ fun SettingsScreen(
             AppearanceSection(mode = themeMode, onModeChange = onThemeModeChange)
 
             // Always present, so the rider can always see "am I current?" — a stable anchor that
-            // distinguishes up-to-date from a check that hasn't landed or failed.
-            Spacer(Modifier.height(20.dp))
-            SectionHeader("Update")
-            UpdatesSection(
-                check = updateCheck,
-                currentVersion = currentVersion,
-                progress = updateProgress,
-                canInstall = canInstallApp,
-                onInstall = onInstallUpdate,
-                onAllowInstalls = onAllowInstalls,
-                onRetryCheck = onRetryCheck,
-            )
+            // distinguishes up-to-date from a check that hasn't landed or failed. Wrapped so its
+            // Y within the scroll column is known to the top-bar update shortcut (scroll target).
+            Column(
+                modifier = Modifier.onGloballyPositioned {
+                    updateSectionY = it.positionInParent().y.roundToInt()
+                },
+            ) {
+                Spacer(Modifier.height(20.dp))
+                SectionHeader("Update")
+                UpdatesSection(
+                    check = updateCheck,
+                    currentVersion = currentVersion,
+                    progress = updateProgress,
+                    canInstall = canInstallApp,
+                    onInstall = onInstallUpdate,
+                    onAllowInstalls = onAllowInstalls,
+                    onRetryCheck = onRetryCheck,
+                )
+            }
 
             Spacer(Modifier.height(20.dp))
             SectionHeader("Data")
@@ -1005,9 +1037,18 @@ private fun UpdatesSection(
     }
 
     if (showChangelog && available != null) {
-        ChangelogDialog(
+        WhatsNewDialog(
             version = available.info.versionName,
             notes = available.info.notes,
+            canInstall = canInstall,
+            onInstall = {
+                showChangelog = false
+                onInstall()
+            },
+            onAllowInstalls = {
+                showChangelog = false
+                onAllowInstalls()
+            },
             onDismiss = { showChangelog = false },
         )
     }
@@ -1177,69 +1218,6 @@ private fun UpdateCard(
     }
 }
 
-/**
- * A scrollable "what's new" dialog for the offered release: the accent disc + title vocabulary of
- * [ConfirmDialog], but a left-aligned bulleted body (the notes can run long) and a single Close.
- */
-@Composable
-private fun ChangelogDialog(version: String, notes: List<String>, onDismiss: () -> Unit) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(20.dp),
-        icon = {
-            Box(
-                modifier = Modifier.size(48.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.SystemUpdateAlt,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-        },
-        title = {
-            Text(
-                "What's new in v$version",
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        text = {
-            // Cap the height so a long changelog scrolls inside the dialog rather than
-            // overflowing it; each note is a hanging-indent bullet.
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 260.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                notes.forEach { note ->
-                    Row(modifier = Modifier.padding(vertical = 4.dp)) {
-                        Text(
-                            "•  ",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            note,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Close") }
-            }
-        },
-    )
-}
-
 @Composable
 private fun UpdateSubtle(text: String, maxLines: Int = 1) {
     Text(
@@ -1292,9 +1270,12 @@ private fun formatUpdateRate(bytesPerSec: Long): String {
     return if (mb >= 1.0) "%.1f MB/s".format(mb) else "${bytesPerSec / 1000} KB/s"
 }
 
-/** The primary CTA inside the update card: an accent-filled pill with a centered label. */
+/**
+ * The primary CTA inside the update card: an accent-filled pill with a centered label. Shared with
+ * [WhatsNewDialog], which reuses the same pill for its "Update now" action.
+ */
 @Composable
-private fun UpdatePrimaryButton(
+internal fun UpdatePrimaryButton(
     label: String,
     accent: Color,
     onClick: () -> Unit,
@@ -1323,6 +1304,37 @@ private fun UpdatePrimaryButton(
             color = onAccent,
             maxLines = 1,
             softWrap = false, // never clip the CTA mid-word — the pill sizes to fit the label
+        )
+    }
+}
+
+/**
+ * The top-bar "update waiting" affordance: a playful accent sparkle that bounces once when it
+ * appears (a springy scale from nothing), then sits quietly beside the trashcan. Tapping it scrolls
+ * the settings list down to the Update section. A filled sparkle, smaller than a full header glyph,
+ * so it reads as a friendly "something new" badge in harmony with the trashcan rather than a heavy
+ * duplicate of the Update card's own icon.
+ */
+@Composable
+private fun UpdateSparkleAction(onClick: () -> Unit) {
+    val scale = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        scale.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        )
+    }
+    // A 36dp slot like the other header actions (so spacing matches the trashcan), holding a ~20dp
+    // sparkle — a touch smaller than the 26dp header glyphs, which is what made the old box-arrow
+    // look oversized here.
+    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        Icon(
+            Icons.Filled.AutoAwesome,
+            contentDescription = "Update available",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer { scaleX = scale.value; scaleY = scale.value },
         )
     }
 }

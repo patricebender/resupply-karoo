@@ -232,8 +232,11 @@ fun SettingsScreen(
             if (updateAvailable) {
                 UpdateSparkleAction(onClick = { scrollToUpdate = true })
             }
-            if (routeLoaded) {
-                // Route mode keeps a trashcan to clear this route's roadbook + favorites.
+            if (routeLoaded && !liveActive) {
+                // Route mode keeps a trashcan to clear this route's roadbook + favorites. Hidden while
+                // live search is active over the route: the shown set is then the nearby one the
+                // refresher owns (it repopulates on the next tick, so clearing is a no-op) — dropping
+                // the icon also un-crowds the top bar beside the "Live" chip.
                 val clearEnabled = hasPins && !building
                 AppHeaderAction(
                     icon = Icons.Filled.Delete,

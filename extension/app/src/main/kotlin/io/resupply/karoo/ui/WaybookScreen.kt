@@ -1894,9 +1894,13 @@ private fun routeSubtitle(route: RouteState.Loaded?, useImperial: Boolean): Stri
  *    moment the live location flow emits, the button enables and they can search.
  *  - [BuildState.Building] → the mark animates and the title carries the phase; button inert.
  *  - [paused] (live search off, has fix) → the "find live resupply" invitation; the button resumes.
- *  - otherwise (live, has fix, nothing visible) → "No places nearby": a calm face that reassures
- *    we'll keep looking as they ride. Reached both when the search found nothing AND when it found
- *    only POIs outside the enabled categories — either way there's nothing to show here.
+ *  - otherwise (live, has fix, nothing visible yet) → "Searching nearby…": live is on and the
+ *    refresher is working, but the first set hasn't landed (it populates on the next GPS/refresh
+ *    tick, a few seconds after engaging). An empty set in live mode is "still searching", NOT a
+ *    "nothing here" verdict — the refresher keeps the last non-empty set, so a populated session
+ *    won't flip back to empty except transiently. Mirrors the data field's [LiveSearchingField], so
+ *    overview and field never disagree. The animated mark carries the motion. (Issue: toggling live
+ *    over a route showed a misleading "Nothing within range here" during this initial gap.)
  * All faces keep the mark in the same 72.dp slot so switching between them (and the build
  * animation) never jumps. The CTA both starts/resumes a build and previews the header's "live" chip.
  */
@@ -1906,9 +1910,9 @@ private fun NearbyReadyState(buildState: BuildState, hasFix: Boolean, paused: Bo
     // No fix yet while live is ON: we're waiting on GPS. Never shown when live is off ([paused]) —
     // the rider chose not to search, so there's nothing to wait for; they get the invitation instead.
     val waitingForGps = !paused && !hasFix && !building
-    // Live and searching (not paused, not waiting, not building) but we reached the empty face →
-    // nothing nearby resolves under the current categories. Reassure rather than imply an error.
-    val noneNearby = hasFix && !paused && !building
+    // Live, has a fix, not building, but nothing to show yet → the refresher is actively searching
+    // and the first set hasn't landed. Treat as "searching", never "nothing found" (see KDoc).
+    val searching = hasFix && !paused && !building
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1916,9 +1920,9 @@ private fun NearbyReadyState(buildState: BuildState, hasFix: Boolean, paused: Bo
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Same slot/size as the idle mark — only the renderer changes when working (building, or
-        // waiting on a fix), so the static squircle springs to life in place rather than swapped.
-        if (building || waitingForGps) {
+        // Same slot/size as the idle mark — only the renderer changes when working (building, waiting
+        // on a fix, or searching nearby), so the static squircle springs to life in place.
+        if (building || waitingForGps || searching) {
             ResupplyLoadingLogo(size = 72.dp)
         } else {
             Image(
@@ -1929,13 +1933,13 @@ private fun NearbyReadyState(buildState: BuildState, hasFix: Boolean, paused: Bo
         }
         Spacer(Modifier.height(16.dp))
         // The title tracks the state: waiting on GPS (live on, no fix), the live build phase,
-        // "No places nearby" when live but nothing resolves, else live is off. The pulsing mark
-        // above carries the motion, so the title itself is static.
+        // "Searching nearby…" while live but the first set hasn't landed, else live is off. The
+        // pulsing mark above carries the motion, so the title itself is static.
         Text(
             when {
                 waitingForGps -> "Waiting for GPS signal…"
                 buildState is BuildState.Building -> buildState.phase
-                noneNearby -> "No places nearby"
+                searching -> "Searching nearby…"
                 else -> "Live mode is disabled"
             },
             style = MaterialTheme.typography.titleMedium,
@@ -1943,12 +1947,12 @@ private fun NearbyReadyState(buildState: BuildState, hasFix: Boolean, paused: Bo
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        // Live but empty: reassure it's not broken — we keep looking as they ride, so a POI-free
-        // spot (or one with nothing in the chosen categories) needs no action.
-        if (noneNearby) {
+        // Live and searching: reassure it's working — we keep looking as they ride, so a POI-free
+        // moment (just engaged, or a brief gap between ticks) needs no action.
+        if (searching) {
             Spacer(Modifier.height(6.dp))
             Text(
-                "Nothing within range here. We'll keep looking as you ride.",
+                "Looking for resupply around you as you ride.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -1959,9 +1963,9 @@ private fun NearbyReadyState(buildState: BuildState, hasFix: Boolean, paused: Bo
         // echoing the logo tile above, with the pulsing green "live" motif carried inline so the
         // button previews the header chip it lights up. Enabled only when a tap does something the
         // rider can't already rely on: starting/resuming live search (the paused invitation). It's
-        // inert while building, while waiting for a fix (nothing to search around yet), and in the
-        // "No places nearby" state — there live search is already running and auto-refreshing, so a
-        // manual re-search would be a no-op that contradicts the "we'll keep looking" copy.
+        // inert while building, while waiting for a fix (nothing to search around yet), and while
+        // searching nearby — there live search is already running and auto-refreshing, so a manual
+        // re-search would be a no-op that contradicts the "looking as you ride" copy.
         // The only actionable state here is "live off → turn it on"; once on, the refresher is
         // already searching (waiting on GPS or keeping looking), so the button goes inert.
         FindLiveResupplyButton(onClick = onEnableLive, enabled = paused)

@@ -306,6 +306,13 @@ class ResupplyExtension : KarooExtension("resupply", BuildConfig.VERSION_NAME) {
             // StateFlow already conflates equal values, so no distinctUntilChanged needed.
             repository.forceLiveOverRoute
                 .collect { force ->
+                    // Mirror into the Atomic the refresher/ticker/radius loops read synchronously via
+                    // liveActive() — on EVERY emission (incl. the seed), before the guards below. The
+                    // app/field write the override through repository.forceLiveOverRoute; without this
+                    // mirror liveActive() would never see a forced-live enable (only watchNavState ever
+                    // cleared the Atomic, never set it), so the refresher stayed down and the overview
+                    // stuck on "No places nearby" over a loaded route.
+                    forceLiveOverRoute.set(force)
                     if (!seeded) {
                         seeded = true
                         return@collect

@@ -1,8 +1,11 @@
 package io.resupply.karoo.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
@@ -36,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Place
@@ -192,6 +197,9 @@ fun WaybookScreen(
     // preference — the background refresher does the searching — so it never blocks the UI with a
     // build state.
     onEnableLive: () -> Unit,
+    // A newer app version is available → the header settings gear carries a small sparkle as a hint.
+    // Purely indicative; tapping the gear still just opens Settings (where the update lives).
+    updateAvailable: Boolean,
     onOpenSettings: () -> Unit,
     onOpenRegions: () -> Unit,
     onOpenPoi: (Poi) -> Unit,
@@ -293,6 +301,7 @@ fun WaybookScreen(
             // opens the gap popover.
             hasResupplyGap = gaps.isNotEmpty(),
             onShowGaps = { showGapDialog = true },
+            updateAvailable = updateAvailable,
             onOpenSettings = onOpenSettings,
         )
         HorizontalDivider()
@@ -812,6 +821,7 @@ private fun Header(
     onToggleFavoritesFilter: () -> Unit,
     hasResupplyGap: Boolean,
     onShowGaps: () -> Unit,
+    updateAvailable: Boolean,
     onOpenSettings: () -> Unit,
 ) {
     Row(
@@ -908,12 +918,41 @@ private fun Header(
         } else {
             Spacer(Modifier.size(36.dp))
         }
-        AppHeaderAction(
-            icon = Icons.Filled.Settings,
-            contentDescription = "Settings",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            onClick = onOpenSettings,
-        )
+        // The gear carries a small accent sparkle when an app update is waiting — a playful hint, not
+        // a tap target: the gear still opens Settings, where the update section + shortcut live. The
+        // same sparkle vocabulary (and bounce-in) as the Settings top-bar update affordance.
+        Box {
+            AppHeaderAction(
+                icon = Icons.Filled.Settings,
+                contentDescription = "Settings",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = onOpenSettings,
+            )
+            if (updateAvailable) {
+                val sparkle = remember { Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    sparkle.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessLow,
+                        ),
+                    )
+                }
+                // The accent sparkle, floated just off the gear's top-right corner (a small outward
+                // offset so it doesn't touch the gear) — no background.
+                Icon(
+                    Icons.Filled.AutoAwesome,
+                    contentDescription = "Update available",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 3.dp, y = (-3).dp)
+                        .size(13.dp)
+                        .graphicsLayer { scaleX = sparkle.value; scaleY = sparkle.value },
+                )
+            }
+        }
     }
 }
 

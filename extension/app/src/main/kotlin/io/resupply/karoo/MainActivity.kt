@@ -162,6 +162,10 @@ class MainActivity : ComponentActivity() {
     private val appManifest = androidx.compose.runtime.mutableStateOf<AppManifest?>(null)
     private val appCheckState =
         androidx.compose.runtime.mutableStateOf<AppUpdateCheck>(AppUpdateCheck.Checking)
+    // The app-update check also runs once per process on app open (not just on Settings entry), so
+    // the Waybook gear can carry an "update available" sparkle and Settings its jump-to shortcut.
+    // Gated like manifestRefreshed — a fresh check lands on the next cold launch, rare enough.
+    private var appUpdateChecked = false
 
     // Bumped on every fresh entry from the data field (onCreate + onNewIntent). The app is
     // singleTop, so a re-tap re-uses this Activity and the composition survives — observing
@@ -333,6 +337,17 @@ class MainActivity : ComponentActivity() {
             screen = Screen.Waybook
         }
 
+        // Check for an app update once per process on open (silent, WiFi-gated — see loadAppManifest),
+        // so the home gear can carry an "update available" sparkle without waiting for a Settings visit.
+        LaunchedEffect(Unit) {
+            if (!appUpdateChecked) {
+                appUpdateChecked = true
+                loadAppManifest()
+            }
+        }
+        // A newer release is waiting → drives the Waybook gear dot and the Settings top-bar shortcut.
+        val updateAvailable = appCheckState.value is AppUpdateCheck.Available
+
         when (val s = screen) {
             is Screen.Waybook -> WaybookScreen(
                 pois = pois,
@@ -364,6 +379,7 @@ class MainActivity : ComponentActivity() {
                 // preference — the refresher searches on the next GPS tick. No build, so it never
                 // greys out the UI.
                 onEnableLive = { enableLiveSearch(on = true, routeLoaded = route.keepsRouteLoaded()) },
+                updateAvailable = updateAvailable,
                 onOpenSettings = { screen = Screen.Settings },
                 onOpenRegions = { screen = Screen.Regions(returnTo = Screen.Waybook) },
                 onOpenPoi = { screen = Screen.Detail(it.id) },
@@ -440,6 +456,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onAllowInstalls = { openUnknownSourcesSettings() },
                     onRetryCheck = { loadAppManifest() },
+                    updateAvailable = updateAvailable,
                     onClear = {
                         repository.clear()
                         repository.setBuildState(BuildState.Idle)

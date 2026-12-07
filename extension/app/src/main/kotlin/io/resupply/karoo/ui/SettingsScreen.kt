@@ -396,10 +396,11 @@ private fun LiveSearchRow(
     routeLoaded: Boolean,
     onToggle: () -> Unit,
 ) {
-    // Live search is a persisted preference, so the switch is ALWAYS interactive (gated only by a
-    // build in flight) — the rider can arm it without a fix; it simply starts searching the moment
-    // GPS arrives. GPS availability is surfaced by the overview's "Waiting for GPS" face, not by
-    // locking this control.
+    // Live search is a plain on/off toggle (route-less it arms the persisted preference; routed it
+    // forces live over the route), so the switch is ALWAYS interactive (gated only by a build in
+    // flight) — the rider can arm it without a fix; it simply starts searching the moment GPS
+    // arrives. GPS availability is surfaced by the overview's "Waiting for GPS" face, not by locking
+    // this control.
     val enabled = !building
     val labelColor = if (enabled) {
         MaterialTheme.colorScheme.onSurface

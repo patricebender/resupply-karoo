@@ -58,20 +58,49 @@ class ResupplyRepository private constructor(filesDir: File) {
     val nearbyLive: StateFlow<Boolean> = _nearbyLive.asStateFlow()
 
     /**
-     * Fast read-side mirror of the persisted [ResupplyConfig.liveSearchEnabled] — the single
-     * live-search preference across both modes (route-less background refresh, and live search
-     * forced over a loaded route). The persisted copy in [ConfigStore] is the source of truth; this
-     * is seeded at process start and kept in step by the extension/activity, so the synchronous
-     * refresher/ticker/radius loops and the Upcoming POIs field can read "is live search on?"
-     * without collecting DataStore. Seeded false and hydrated at process start — a cold boot stands
-     * down until the stored preference lands (sub-second), so it never shows live activity before we
-     * know the rider wanted it on (cf. issue #152).
+     * Fast read-side mirror of the persisted [ResupplyConfig.liveSearchEnabled] — the rider's
+     * ROUTE-LESS live preference (it governs the background refresh when no route is loaded). The
+     * persisted copy in [ConfigStore] is the source of truth; this is seeded at process start and
+     * kept in step by the extension/activity, so the synchronous refresher/ticker/radius loops and
+     * the Upcoming POIs field can read it without collecting DataStore. Seeded false and hydrated at
+     * process start — a cold boot stands down until the stored preference lands (sub-second), so it
+     * never shows live activity before we know the rider wanted it on (cf. issue #152).
+     *
+     * Whether live search is actually in charge is NOT this flag alone: a loaded route takes
+     * precedence. Derive the mode with [effectiveLive] over [routeLoaded], [forceLiveOverRoute] and
+     * this preference.
      */
     private val _liveSearchEnabled = MutableStateFlow(false)
     val liveSearchEnabled: StateFlow<Boolean> = _liveSearchEnabled.asStateFlow()
 
     fun setLiveSearchEnabledMirror(enabled: Boolean) {
         _liveSearchEnabled.value = enabled
+    }
+
+    /**
+     * Read-side mirror of "a route is currently loaded" (true through a detour too, see
+     * `keepsRouteLoaded`). Owned by the extension's nav watcher; mirrored here so the data field and
+     * activity can compute [effectiveLive] without re-reading nav state. Seeded false.
+     */
+    private val _routeLoaded = MutableStateFlow(false)
+    val routeLoaded: StateFlow<Boolean> = _routeLoaded.asStateFlow()
+
+    fun setRouteLoadedMirror(loaded: Boolean) {
+        _routeLoaded.value = loaded
+    }
+
+    /**
+     * Transient, in-memory override: "search nearby over the loaded route instead of showing its
+     * roadbook". NOT persisted and only meaningful while a route is loaded — the rider sets it via
+     * the in-route live toggle, and the extension's nav watcher resets it to false whenever a new
+     * route loads or the route is removed. So a loaded route always defaults to route mode, and the
+     * persisted [liveSearchEnabled] takes back over once route-less. Seeded false.
+     */
+    private val _forceLiveOverRoute = MutableStateFlow(false)
+    val forceLiveOverRoute: StateFlow<Boolean> = _forceLiveOverRoute.asStateFlow()
+
+    fun setForceLiveOverRoute(force: Boolean) {
+        _forceLiveOverRoute.value = force
     }
 
     /** In-memory cache of fetched place descriptions, keyed by POI id. */

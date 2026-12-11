@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.13.0](https://github.com/patricebender/resupply-karoo/compare/v1.12.0...v1.13.0) (2026-12-11)
+
+
+### Features
+
+* improve live mode with direction clues and more 🧭 ([#182](https://github.com/patricebender/resupply-karoo/issues/182)) ([b5c6764](https://github.com/patricebender/resupply-karoo/commit/b5c67648c073a9eedbeeff7e7a3fe878e461f708))
+* surface app updates from the home screen ([#179](https://github.com/patricebender/resupply-karoo/issues/179)) ([1c7cf0a](https://github.com/patricebender/resupply-karoo/commit/1c7cf0acc1d604faa83bba6552bc129bde5ec881))
+
+
+### Bug Fixes
+
+* let route mode take precedence over live search ([#177](https://github.com/patricebender/resupply-karoo/issues/177)) ([a54cad5](https://github.com/patricebender/resupply-karoo/commit/a54cad539f55285de654c9b3d3e5431197278fb2))
+
 ## [1.12.0](https://github.com/patricebender/resupply-karoo/compare/v1.11.0...v1.12.0) (2026-12-01)
 
 

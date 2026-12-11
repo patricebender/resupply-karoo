@@ -47,6 +47,16 @@ fun haversine(a: LatLng, b: LatLng): Double {
     return 2 * R * asin(sqrt(h))
 }
 
+/** Initial great-circle bearing from [a] to [b], degrees clockwise from north in [0, 360). */
+fun initialBearing(a: LatLng, b: LatLng): Double {
+    val lat1 = Math.toRadians(a.lat)
+    val lat2 = Math.toRadians(b.lat)
+    val dLng = Math.toRadians(b.lng - a.lng)
+    val y = sin(dLng) * cos(lat2)
+    val x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLng)
+    return (Math.toDegrees(kotlin.math.atan2(y, x)) + 360.0) % 360.0
+}
+
 /** Cumulative distance (meters) at each route vertex. */
 fun cumulativeDistances(route: List<LatLng>): DoubleArray {
     val out = DoubleArray(route.size)

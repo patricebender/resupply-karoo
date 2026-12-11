@@ -23,7 +23,6 @@ import io.resupply.karoo.data.ResupplyRepository
 import io.resupply.karoo.data.RouteState
 import io.resupply.karoo.data.UpcomingPoi
 import io.resupply.karoo.data.aheadMetersFor
-import io.resupply.karoo.data.effectiveLive
 import io.resupply.karoo.data.favoritesUpcoming
 import io.resupply.karoo.data.formatDetour
 import io.resupply.karoo.data.formatKm
@@ -131,14 +130,7 @@ abstract class UpcomingPoisBaseDataType(
         // over it — matching the extension's own mode decision rather than the raw route-less
         // preference. buildState drives the "building resupply points" loading state that replaces the
         // "Tap to build" prompt while an (auto- or manual) build is in flight.
-        val liveBuildFlow = combine(
-            repository.routeLoaded,
-            repository.forceLiveOverRoute,
-            repository.liveSearchEnabled,
-            repository.buildState,
-        ) { routeLoaded, force, pref, bs ->
-            effectiveLive(routeLoaded, force, pref) to bs
-        }
+        val liveBuildFlow = combine(repository.liveActive, repository.buildState) { live, bs -> live to bs }
         val liveFlow = combine(
             progressFlow, routeFlow, locationFlow, unitFlow, liveBuildFlow,
         ) { stream, route, loc, imperial, (liveEnabled, buildState) ->

@@ -1,6 +1,8 @@
 package io.resupply.karoo.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -14,7 +16,9 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,10 +44,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Terrain
@@ -68,7 +73,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -107,6 +114,7 @@ import io.resupply.karoo.data.formatKm
 import io.resupply.karoo.data.poiSourceFor
 import io.resupply.karoo.util.LatLng
 import io.resupply.karoo.util.haversine
+import io.resupply.karoo.util.initialBearing
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -115,7 +123,7 @@ import kotlin.math.roundToInt
 // visibly crawling toward the (instantly-moved) strip bike glyph.
 private const val SMOOTH_FOLLOW_ROWS = 3
 
-// Fixed width of a POI row's trailing control (favorite star / chevron). Much tighter than the
+// Fixed width of a POI row's trailing control (favorite star). Much tighter than the
 // default 48dp IconButton target so the rail's extra width doesn't cost the middle column — the
 // star glyph is 24dp and stays comfortably tappable.
 private val TRAILING_WIDTH = 28.dp
@@ -167,12 +175,17 @@ fun WaybookScreen(
     riderLocation: LatLng?,
     // Nearby POIs are being auto-refreshed as the rider moves → the proximity band shows a
     // "Live" indicator.
-    nearbyLive: Boolean,
+    // Rider heading (degrees from north), null when unknown. Nearby rows turn their distance pin
+    // into an arrow pointing at the POI relative to it.
+    riderHeading: Double?,
     // Live (nearby) search on/off — one persisted preference across both modes. Drives the empty
     // face: off → the "find live resupply" invitation; on → the nearby (live) face (including its
     // "Waiting for GPS signal" state) instead of the route hero, so a live session over a route reads
     // consistently with a route-less one.
     liveEnabled: Boolean,
+    // A route is loaded (incl. a detour). The header Live chip then only shows while live is on
+    // (the (!)/star need its slots in route mode), and turning it off returns to the roadbook.
+    routeLoaded: Boolean,
     // The detour radius (meters) — sets the nearby proximity band's right-edge scale.
     nearbyRadiusMeters: Int,
     // Resupply-gap threshold (meters): stretches this long with no water/food resupply are flagged
@@ -197,6 +210,8 @@ fun WaybookScreen(
     // preference — the background refresher does the searching — so it never blocks the UI with a
     // build state.
     onEnableLive: () -> Unit,
+    // The header Live chip toggle: on/off route-less; over a route, off returns to its roadbook.
+    onToggleLive: (Boolean) -> Unit,
     // A newer app version is available → the header settings gear carries a small sparkle as a hint.
     // Purely indicative; tapping the gear still just opens Settings (where the update lives).
     updateAvailable: Boolean,
@@ -289,9 +304,12 @@ fun WaybookScreen(
             // Keyed on the VISIBLE set, not the raw built set, so the all-off face counts as
             // "big mark showing".
             showIcon = visiblePois.isNotEmpty(),
-            // Nearby auto-refresh active → header shows a "Live" chip (and no rebuild button,
-            // which would be redundant when the set refreshes itself).
-            nearbyLive = nearbyLive,
+            // Live search on → header shows the "Live" chip, from the moment it's on (not only once
+            // the refresher tracks), so the mode is visible while waiting on GPS / searching too.
+            liveOn = liveEnabled,
+            hasFix = riderLocation != null,
+            overRoute = routeLoaded,
+            onToggleLive = onToggleLive,
             // The favorites filter star, shown only in route mode. Hidden until there's a built
             // set with an enabled category to filter (nothing to narrow before then).
             showFavoritesFilter = routeMode && categoryVisible.isNotEmpty(),
@@ -610,6 +628,13 @@ fun WaybookScreen(
                 // rider (shown in the "ahead" slot; a nearby POI is never "behind").
                 val ahead: Double?
                 val behind: Double?
+                // Nearby: direction to the POI relative to the rider's heading (0 = straight on),
+                // so the row answers "which way?". Null without a heading → the plain pin stays.
+                val bearing: Float? = if (source == PoiSource.NEARBY && riderLocation != null && riderHeading != null) {
+                    ((initialBearing(riderLocation, LatLng(poi.lat, poi.lng)) - riderHeading + 360.0) % 360.0).toFloat()
+                } else {
+                    null
+                }
                 if (source == PoiSource.NEARBY) {
                     ahead = riderLocation?.let { haversine(it, LatLng(poi.lat, poi.lng)) }
                     behind = null
@@ -618,14 +643,13 @@ fun WaybookScreen(
                     // Known progress but no ahead-crossing ⇒ behind the rider; how far back.
                     behind = progressMeters?.takeIf { ahead == null }?.let { behindMetersFor(poi, it) }
                 }
-                // "Open on arrival": estimate the arrival clock time from the distance ahead + the
-                // rider's average speed, then judge the hours against *that* time (not "now"). On a
-                // route that's the along-route distance; in nearby mode it's the straight-line
-                // distance — an approximation (the real ride is longer), but a useful "roughly when
-                // you'd get there" that keeps the live-mode rows from reading naked. Null (no ETA
-                // line) until there's a real moving average — before the ride starts we don't
-                // fabricate one (see [etaArrival]).
-                val arrival = ahead?.let { etaArrival(it, avgSpeedMps) }
+                // "Open on arrival": estimate the arrival clock time from the along-route distance
+                // ahead + the rider's average speed, then judge the hours against *that* time (not
+                // "now"). Route only: nearby places are minutes away and only straight-line distant,
+                // so an ETA would be a poor guess that almost always agrees with "open now" — the
+                // subheading shows the live verdict instead. Null (no ETA line) until there's a real
+                // moving average — before the ride starts we don't fabricate one (see [etaArrival]).
+                val arrival = if (source == PoiSource.ROUTE) ahead?.let { etaArrival(it, avgSpeedMps) } else null
                 // Climb to a POI on a route: from the rider when we have progress, else the total
                 // from the route start (position-independent fallback for no GPS / not started).
                 val ascentMeters: Double? = when {
@@ -649,9 +673,10 @@ fun WaybookScreen(
                     alongMeters = alongMeters,
                     arrival = arrival,
                     ascentMeters = ascentMeters,
+                    bearingDeg = bearing,
                     onClick = { onOpenPoi(poi) },
                     // Route mode: a per-row star (trailing) to favorite straight from the list.
-                    // Live mode: no star (favorites are route-only) — the chevron stays instead.
+                    // Live mode: no star (favorites are route-only) — direction + distance instead.
                     favoritable = routeMode,
                     isFavorite = poi.id in favoritePoiIds,
                     onToggleFavorite = { fav -> onToggleFavorite(poi, fav) },
@@ -815,7 +840,10 @@ private fun Header(
     buildState: BuildState,
     showStatusLine: Boolean,
     showIcon: Boolean,
-    nearbyLive: Boolean,
+    liveOn: Boolean,
+    hasFix: Boolean,
+    overRoute: Boolean,
+    onToggleLive: (Boolean) -> Unit,
     showFavoritesFilter: Boolean,
     favoritesOnly: Boolean,
     onToggleFavoritesFilter: () -> Unit,
@@ -880,20 +908,11 @@ private fun Header(
             maxLines = 1,
         )
         Spacer(Modifier.size(8.dp))
-        // The flexible middle region: transient build feedback, and the "Live" chip. Both live
-        // INSIDE the weight(1f) box so they occupy slack without widening the row — otherwise, on
-        // the narrow Karoo screen, a chip placed between this box and the fixed action cluster
-        // pushed the edge-most gear off-screen (its tap slot lingered as dead space). The chip
-        // sits end-aligned so it reads just left of the action cluster, where it did before.
+        // The flexible middle region: transient build feedback only. It lives INSIDE the weight(1f)
+        // box so it occupies slack without widening the row and pushing the gear off-screen.
         Box(modifier = Modifier.weight(1f)) {
             // Transient build feedback only (the spinner).
             if (showStatusLine && buildState is BuildState.Building) BuildStatusLine(buildState)
-            // Live chip: nearby POIs auto-refresh as the rider moves, so there's no manual rebuild
-            // to offer — the chip replaces the old rebuild button, signalling "tracking you". A
-            // pulsing dot carries the motion. Manual rebuild lives in Settings for the route case.
-            if (nearbyLive) {
-                Box(modifier = Modifier.align(Alignment.CenterEnd)) { LiveChip() }
-            }
         }
         // The header action cluster: DANGER (!) — STAR — GEAR. Three equal 36dp touch slots, each
         // holding the SAME 26dp glyph — the slot hugs the glyph (just ~5dp of padding each side) so the
@@ -904,25 +923,34 @@ private fun Header(
         // Every slot is ALWAYS present — an inactive warning / hidden favorites filter renders an empty
         // 36dp spacer rather than collapsing — so toggling favorites (which flips the gap warning on/
         // off) never changes the cluster width and the header never bounces.
-        if (hasResupplyGap) {
-            AppHeaderAction(
-                icon = Icons.Filled.Warning,
-                contentDescription = "Show resupply gaps",
-                tint = Color(0xFFE53935),
-                onClick = onShowGaps,
-            )
+        // Live toggle chip: shows the live state and flips it in place, without a Settings trip.
+        // Present route-less (on or off) and over a route while live is on. It takes over the
+        // (!) + star slots, which are route-only and so always empty in those cases. It must NOT
+        // sit in the weight(1f) box above: once the header logo slides in, "RESUPPLY" + the fixed
+        // cluster leave that box ~0dp wide on the 256dp Karoo, squeezing the chip out entirely.
+        if ((liveOn || !overRoute) && !hasResupplyGap && !showFavoritesFilter) {
+            LiveChip(on = liveOn, tracking = hasFix, onToggle = onToggleLive)
         } else {
-            Spacer(Modifier.size(36.dp))
-        }
-        if (showFavoritesFilter) {
-            AppHeaderAction(
-                icon = if (favoritesOnly) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                contentDescription = if (favoritesOnly) "Show all places" else "Show favorites only",
-                tint = if (favoritesOnly) FavoriteYellow else MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = onToggleFavoritesFilter,
-            )
-        } else {
-            Spacer(Modifier.size(36.dp))
+            if (hasResupplyGap) {
+                AppHeaderAction(
+                    icon = Icons.Filled.Warning,
+                    contentDescription = "Show resupply gaps",
+                    tint = Color(0xFFE53935),
+                    onClick = onShowGaps,
+                )
+            } else {
+                Spacer(Modifier.size(36.dp))
+            }
+            if (showFavoritesFilter) {
+                AppHeaderAction(
+                    icon = if (favoritesOnly) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    contentDescription = if (favoritesOnly) "Show all places" else "Show favorites only",
+                    tint = if (favoritesOnly) FavoriteYellow else MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = onToggleFavoritesFilter,
+                )
+            } else {
+                Spacer(Modifier.size(36.dp))
+            }
         }
         // The gear carries a small accent sparkle when an app update is waiting — a playful hint, not
         // a tap target: the gear still opens Settings, where the update section + shortcut live. The
@@ -1301,24 +1329,49 @@ private fun PulsingDot(size: Dp, color: Color = openGreen) {
 }
 
 /**
- * The header "Live" chip: a slow-pulsing green dot + "Live", shown while nearby POIs
- * auto-refresh. Sits where the rebuild button used to — that action is redundant in live mode.
+ * The header "Live" toggle chip. Always present route-less (so the control the rider just tapped
+ * never vanishes) and while live runs over a route (where tapping returns to the roadbook). Plain
+ * dot + label, no background, in one footprint so flipping it never moves anything:
+ *  - off: hollow grey ring, grey label;
+ *  - on, no fix yet: solid grey dot — live, waiting on GPS;
+ *  - on, tracking: pulsing green dot, green label.
+ * Fills the 72dp (!)+star slot pair (route-only, so empty whenever the chip shows), all of it a
+ * glove-sized tap target. No ripple: the state flip itself is the feedback, and a ripple across the
+ * whole 72dp slot read as a stray grey bar beside the label.
  */
 @Composable
-private fun LiveChip() {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(end = 4.dp),
+private fun LiveChip(on: Boolean, tracking: Boolean, onToggle: (Boolean) -> Unit) {
+    val active = on && tracking
+    val color = if (active) openGreen else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier = Modifier
+            .size(width = 72.dp, height = 36.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = if (on) "Stop live search" else "Start live search",
+                onClick = { onToggle(!on) },
+            ),
+        contentAlignment = Alignment.CenterEnd,
     ) {
-        PulsingDot(size = 8.dp)
-        Spacer(Modifier.size(5.dp))
-        Text(
-            "Live",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = openGreen,
-            maxLines = 1,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(end = 4.dp),
+        ) {
+            when {
+                active -> PulsingDot(size = 8.dp)
+                on -> Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+                else -> Box(Modifier.size(8.dp).border(1.5.dp, color, CircleShape))
+            }
+            Spacer(Modifier.size(5.dp))
+            Text(
+                "Live",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = color,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -1366,9 +1419,12 @@ private fun PoiRow(
     // Total climb (metres, ≥0) to reach this POI: from the rider with live progress, else the total
     // from the route start (the caller resolves which). Null when nearby / no profile → chip omitted.
     ascentMeters: Double?,
+    // Nearby only: direction to the POI relative to the rider's heading (degrees, 0 = straight on).
+    // Null → the trailing readout shows a plain pin.
+    bearingDeg: Float?,
     onClick: () -> Unit,
     // Route mode: show the trailing star to favorite from the list. Live mode: false → the
-    // chevron shows instead (favorites are route-only).
+    // direction + distance readout instead (favorites are route-only).
     favoritable: Boolean,
     isFavorite: Boolean,
     onToggleFavorite: (Boolean) -> Unit,
@@ -1380,10 +1436,11 @@ private fun PoiRow(
     // Passed POIs recede further so the ahead ones stand out, but stay tappable (scroll
     // up to backtrack to a water stop you rode past).
     val rowAlpha = if (passed) 0.35f else 1f
-    // Layout: a stacked two-line row.
+    // Layout, route mode: a stacked two-line row.
     //   top:  <icon+ETA>  <name · type (weight 1)>  <fav star, centred on the top row>
     //   below: <meta strip>  — its own full-width line, so distance/climb/detour can never be
     //          clipped by the star or icon columns.
+    // Nearby: one line — <icon> <name · subheading> <arrow over distance>.
     // Top padding on the whole block + a small gap before the meta line; no per-column dead space
     // because the top row is center-aligned and only as tall as the icon / name+type.
     Column(
@@ -1408,9 +1465,10 @@ private fun PoiRow(
                 // Replaces the old category label — which was usually redundant with the name
                 // ("Toilet · Toilet") — and folds the ETA in from the icon rail so the whole status
                 // reads on one glanceable line.
-                PoiSubheading(poi = poi, hours = hours, arrival = arrival)
+                PoiSubheading(poi = poi, hours = hours, arrival = arrival, nearby = !hasRoute)
             }
-            // Route mode: a star to favorite from the list. Live mode: the plain chevron.
+            // Route mode: a star to favorite from the list. Nearby: the direction + distance readout
+            // (the row itself is the tap target, so no chevron).
             if (favoritable) {
                 StarToggle(
                     filled = isFavorite,
@@ -1418,26 +1476,53 @@ private fun PoiRow(
                     onClick = { onToggleFavorite(!isFavorite) },
                     modifier = Modifier.size(TRAILING_WIDTH),
                 )
-            } else {
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(TRAILING_WIDTH),
-                )
+            } else if (!hasRoute && aheadMeters != null) {
+                Spacer(Modifier.size(8.dp))
+                NearbyReach(meters = aheadMeters, bearingDeg = bearingDeg, useImperial = useImperial)
             }
         }
-        // A little breathing room before the meta line so the row doesn't read as one dense block.
-        Spacer(Modifier.size(5.dp))
-        // Full-width reach-stats strip on its own line below — distance, climb, detour as icon+value
-        // chips spanning the entire row width, so the detour chip is never clipped.
-        RouteStatsStrip(
-            aheadMeters = aheadMeters,
-            behindMeters = behindMeters,
-            alongMeters = alongMeters,
-            ascentMeters = if (hasRoute) ascentMeters else null,
-            detourMeters = if (hasRoute) poi.detourMeters else 0,
-            useImperial = useImperial,
+        // Route mode only: the full-width reach-stats strip on its own line below — distance, climb,
+        // detour as icon+value chips spanning the row, so the detour chip is never clipped. Nearby has
+        // only a distance, which lives in the trailing readout above, so the row stays one line.
+        if (hasRoute) {
+            // A little breathing room before the meta line so the row doesn't read as one dense block.
+            Spacer(Modifier.size(5.dp))
+            RouteStatsStrip(
+                aheadMeters = aheadMeters,
+                behindMeters = behindMeters,
+                alongMeters = alongMeters,
+                ascentMeters = ascentMeters,
+                detourMeters = poi.detourMeters,
+                useImperial = useImperial,
+            )
+        }
+    }
+}
+
+/**
+ * Nearby row's trailing readout: an arrow pointing at the POI relative to the rider's heading, over
+ * the straight-line distance. The pin stands in while there's no heading (see HeadingHold), so the
+ * slot never changes shape.
+ */
+@Composable
+private fun NearbyReach(meters: Double, bearingDeg: Float?, useImperial: Boolean) {
+    val accent = MaterialTheme.colorScheme.primary
+    Column(
+        modifier = Modifier.widthIn(min = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            if (bearingDeg != null) Icons.Filled.Navigation else Icons.Filled.Place,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(24.dp).rotate(bearingDeg ?: 0f),
+        )
+        Text(
+            formatKm(meters, useImperial),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            maxLines = 1,
         )
     }
 }
@@ -1591,12 +1676,14 @@ private fun StatChip(icon: androidx.compose.ui.graphics.vector.ImageVector, valu
  *     COLOR (green open / amber tight / red closed / grey unknown), with a dim "· opens 14:00" /
  *     "· closes 18:00" trailer when there's a reopen/close edge worth naming. No category label —
  *     it'd be redundant with the icon, and the ETA is the more useful signal.
- *   • Without an estimate (nearby without a fix, or a route planned at home before the ride): the
- *     category label instead, so the line isn't naked — someone planning a route wants to see what
- *     each stop is.
+ *   • Nearby (no estimate — route only): the live verdict, "Open · closes 19:00" / "Closed · opens 14:00"
+ *     — the place is right around you, so now is what counts.
+ *   • Otherwise without an estimate (a route planned at home before the ride, or no hours on
+ *     record): the category label instead, so the line isn't naked — someone planning a route
+ *     wants to see what each stop is.
  */
 @Composable
-private fun PoiSubheading(poi: Poi, hours: OpeningHours.Hours?, arrival: java.util.Calendar?) {
+private fun PoiSubheading(poi: Poi, hours: OpeningHours.Hours?, arrival: java.util.Calendar?, nearby: Boolean) {
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     // Fixed height so the row is identical whichever subheading shows. 20dp ≈ the clock icon +
     // bodyMedium line.
@@ -1604,6 +1691,40 @@ private fun PoiSubheading(poi: Poi, hours: OpeningHours.Hours?, arrival: java.ut
         modifier = Modifier.height(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Nearby (never has an ETA): the place is right around you, so what matters is whether it's
+        // open NOW — "Open · closes 19:00" / "Closed · opens 14:00". The category is already carried
+        // by the icon. Falls through to the category label when the hours give no verdict.
+        val now = if (nearby) remember(hours) { hours?.status() } else null
+        if (now != null && now.state != OpeningHours.OpenState.UNKNOWN) {
+            val open = now.state == OpeningHours.OpenState.OPEN
+            Text(
+                when {
+                    hours?.is247 == true -> "Open 24/7"
+                    open -> "Open"
+                    else -> "Closed"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                // Seasonal hours stay grey, matching the icon badge: the base week may be off-season.
+                color = when {
+                    hours?.seasonal == true -> seasonalGrey
+                    open -> openGreen
+                    else -> closedRed
+                },
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            val trailer = remember(hours) { hours?.nowEdgeLabel() }
+            if (trailer != null) {
+                Text(
+                    "  ·  $trailer",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = dim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            return@Row
+        }
         if (arrival == null) {
             // No ETA → the category label, as a planning aid (and so the line isn't blank).
             Text(
@@ -1788,7 +1909,7 @@ private fun EmptyState(
  * Route loaded, nothing built yet: the route's name as the hero, its distance below, and the
  * [FindPlacesButton] dark-pill CTA — same style as the nearby face. While building, the mark
  * animates in place (route traced, waypoints lighting up), the title swaps to the live build
- * phase, the distance line stays put, and the button dims + goes inert. [route] may be null only
+ * phase, the distance line stays put, and the button is hidden. [route] may be null only
  * transiently while a build runs before the signal has settled.
  *
  * [hasData] gates the Find button: with nothing installed the button is disabled and a subdued
@@ -1866,11 +1987,13 @@ private fun RouteReadyState(route: RouteState.Loaded?, buildState: BuildState, h
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(12.dp))
-                FindPlacesButton(onClick = onBuild, enabled = true)
+                FindPlacesButton(onClick = onBuild)
             }
-            else -> {
+            // While building the button is hidden, not dimmed: the animated mark + phase title
+            // carry the state, and an inert button is just clutter.
+            !building -> {
                 Spacer(Modifier.height(16.dp))
-                FindPlacesButton(onClick = onBuild, enabled = !building)
+                FindPlacesButton(onClick = onBuild)
             }
         }
     }
@@ -1892,7 +2015,7 @@ private fun routeSubtitle(route: RouteState.Loaded?, useImperial: Boolean): Stri
  *  - no GPS fix yet ([hasFix] false) → a "Waiting for GPS signal" face (the pulsing mark carries
  *    the "working" motion), Find button disabled until a fix lands. No error, no timeout — the
  *    moment the live location flow emits, the button enables and they can search.
- *  - [BuildState.Building] → the mark animates and the title carries the phase; button inert.
+ *  - [BuildState.Building] → the mark animates and the title carries the phase; button hidden.
  *  - [paused] (live search off, has fix) → the "find live resupply" invitation; the button resumes.
  *  - otherwise (live, has fix, nothing visible yet) → "Searching nearby…": live is on and the
  *    refresher is working, but the first set hasn't landed (it populates on the next GPS/refresh
@@ -1902,7 +2025,8 @@ private fun routeSubtitle(route: RouteState.Loaded?, useImperial: Boolean): Stri
  *    overview and field never disagree. The animated mark carries the motion. (Issue: toggling live
  *    over a route showed a misleading "Nothing within range here" during this initial gap.)
  * All faces keep the mark in the same 72.dp slot so switching between them (and the build
- * animation) never jumps. The CTA both starts/resumes a build and previews the header's "live" chip.
+ * animation) never jumps. The CTA (live-off face only) turns live search on and previews the
+ * header's "live" chip.
  */
 @Composable
 private fun NearbyReadyState(buildState: BuildState, hasFix: Boolean, paused: Boolean, onEnableLive: () -> Unit) {
@@ -1913,62 +2037,118 @@ private fun NearbyReadyState(buildState: BuildState, hasFix: Boolean, paused: Bo
     // Live, has a fix, not building, but nothing to show yet → the refresher is actively searching
     // and the first set hasn't landed. Treat as "searching", never "nothing found" (see KDoc).
     val searching = hasFix && !paused && !building
-    Column(
+    // The mark + copy are centred on their own; the CTA hangs below them rather than joining the
+    // centred group, so they sit in the same spot whether or not the CTA shows (an invisible CTA
+    // would otherwise pull them up off-centre while waiting for GPS).
+    CenteredWithFooter(
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        footer = {
+            // The CTA: a near-black pill echoing the logo tile, with the pulsing green "live" motif
+            // inline so it previews the header chip it lights up. The easy way in for a rider who
+            // doesn't know the chip yet. Only meaningful while live is off; once on, the header chip
+            // is the control, so the CTA fades out and goes inert.
+            val ctaAlpha by animateFloatAsState(if (paused) 1f else 0f, tween(durationMillis = 200), label = "ctaAlpha")
+            Box(Modifier.padding(top = 20.dp).alpha(ctaAlpha)) {
+                FindLiveResupplyButton(onClick = onEnableLive, enabled = paused)
+            }
+        },
     ) {
-        // Same slot/size as the idle mark — only the renderer changes when working (building, waiting
-        // on a fix, or searching nearby), so the static squircle springs to life in place.
-        if (building || waitingForGps || searching) {
-            ResupplyLoadingLogo(size = 72.dp)
-        } else {
-            Image(
-                painter = resupplyLogo(),
-                contentDescription = null,
-                modifier = Modifier.size(72.dp),
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        // The title tracks the state: waiting on GPS (live on, no fix), the live build phase,
-        // "Searching nearby…" while live but the first set hasn't landed, else live is off. The
-        // pulsing mark above carries the motion, so the title itself is static.
-        Text(
-            when {
-                waitingForGps -> "Waiting for GPS signal…"
-                buildState is BuildState.Building -> buildState.phase
-                searching -> "Searching nearby…"
-                else -> "Live mode is disabled"
-            },
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        // Live and searching: reassure it's working — we keep looking as they ride, so a POI-free
-        // moment (just engaged, or a brief gap between ticks) needs no action.
-        if (searching) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Same slot/size as the idle mark — only the renderer changes when working (building, waiting
+            // on a fix, or searching nearby), so the static squircle springs to life in place.
+            if (building || waitingForGps || searching) {
+                ResupplyLoadingLogo(size = 72.dp)
+            } else {
+                Image(
+                    painter = resupplyLogo(),
+                    contentDescription = null,
+                    modifier = Modifier.size(72.dp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            // Fixed layout: every slot (title, 3-line subtitle, CTA) keeps its size across states and
+            // the copy crossfades, so toggling live never re-centres the column — only the words fade
+            // and the mark starts/stops animating. The pulsing mark carries the motion.
+            // Title: waiting on GPS (live on, no fix), the live build phase, "Searching nearby…" while
+            // live but the first set hasn't landed, else live is off.
+            Crossfade(
+                targetState = when {
+                    waitingForGps -> "Waiting for GPS signal…"
+                    buildState is BuildState.Building -> buildState.phase
+                    searching -> "Searching nearby…"
+                    else -> "Resupply around you"
+                },
+                animationSpec = tween(durationMillis = 200),
+                label = "nearbyTitle",
+            ) { title ->
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Spacer(Modifier.height(6.dp))
-            Text(
-                "Looking for resupply around you as you ride.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            // Subtitle, always present: what's happening and that no action is needed (live on), or why
+            // the screen is empty and what the CTA does (live off — always route-less here).
+            Crossfade(
+                targetState = when {
+                    waitingForGps -> "Live search starts once we have a GPS signal."
+                    building -> ""
+                    searching -> "Looking for resupply around you as you ride."
+                    else -> "No route loaded. Live search finds places near you as you ride."
+                },
+                animationSpec = tween(durationMillis = 200),
+                label = "nearbySubtitle",
+            ) { subtitle ->
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    minLines = 3,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
-        Spacer(Modifier.height(20.dp))
-        // The CTA IS the "enable live" affordance and the hero of the screen: a near-black pill
-        // echoing the logo tile above, with the pulsing green "live" motif carried inline so the
-        // button previews the header chip it lights up. Enabled only when a tap does something the
-        // rider can't already rely on: starting/resuming live search (the paused invitation). It's
-        // inert while building, while waiting for a fix (nothing to search around yet), and while
-        // searching nearby — there live search is already running and auto-refreshing, so a manual
-        // re-search would be a no-op that contradicts the "looking as you ride" copy.
-        // The only actionable state here is "live off → turn it on"; once on, the refresher is
-        // already searching (waiting on GPS or keeping looking), so the button goes inert.
-        FindLiveResupplyButton(onClick = onEnableLive, enabled = paused)
+    }
+}
+
+/**
+ * Centres [content] vertically and places [footer] directly below it, without the footer counting
+ * toward the centring. Both shift up together only if the footer would otherwise overflow the bottom.
+ * Children are centred horizontally.
+ */
+@Composable
+private fun CenteredWithFooter(
+    modifier: Modifier = Modifier,
+    footer: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Layout(
+        content = {
+            Box { content() }
+            Box { footer() }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val main = measurables[0].measure(loose)
+        val foot = measurables[1].measure(loose)
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val centredTop = (height - main.height) / 2
+        val top = minOf(centredTop, height - main.height - foot.height).coerceAtLeast(0)
+        layout(width, height) {
+            main.placeRelative((width - main.width) / 2, top)
+            foot.placeRelative((width - foot.width) / 2, top + main.height)
+        }
     }
 }
 
@@ -1980,13 +2160,14 @@ private val LiveGreen = Color(0xFF66BB6A)      // brighter than OpenGreen so it 
 
 /**
  * The shared hero CTA shell for the empty states: a dark, pill-shaped button matching the logo
- * tile, with a subtle top-to-bottom gradient for depth and a cream location pin. While a build
- * runs it dims and goes inert (the title above carries the phase). Callers supply the label via
+ * tile, with a subtle top-to-bottom gradient for depth and a cream location pin. Never shown
+ * dimmed: callers hide it (or fade it out, keeping its slot) when a tap would do nothing. Callers supply the label via
  * [label] so the wording fits the mode — "Find places" along a route, the live variant nearby.
  */
 @Composable
 private fun DarkPillButton(
     onClick: () -> Unit,
+    // False only while the caller has faded the button out but keeps its slot (never a dimmed state).
     enabled: Boolean = true,
     // The leading glyph — a location pin for the build CTAs, a gear for the "choose categories"
     // action (which opens Settings, not a build).
@@ -1996,7 +2177,6 @@ private fun DarkPillButton(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .alpha(if (enabled) 1f else 0.5f) // dim + inert while a build runs
             .clip(RoundedCornerShape(50))
             .background(Brush.verticalGradient(listOf(ButtonTop, ButtonBottom)))
             .clickable(enabled = enabled, onClick = onClick)
@@ -2035,8 +2215,8 @@ private fun FindLiveResupplyButton(onClick: () -> Unit, enabled: Boolean = true)
 
 /** The route CTA: the same dark pill, plain "Find places" — a one-shot search along the route. */
 @Composable
-private fun FindPlacesButton(onClick: () -> Unit, enabled: Boolean = true) {
-    DarkPillButton(onClick = onClick, enabled = enabled) {
+private fun FindPlacesButton(onClick: () -> Unit) {
+    DarkPillButton(onClick = onClick) {
         Text("Find places", style = MaterialTheme.typography.titleSmall, color = ButtonCream)
     }
 }

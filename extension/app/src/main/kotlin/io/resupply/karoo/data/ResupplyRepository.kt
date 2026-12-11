@@ -2,7 +2,10 @@ package io.resupply.karoo.data
 
 import android.content.Context
 import io.resupply.karoo.build.BuildState
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.builtins.MapSerializer
@@ -57,35 +60,35 @@ class ResupplyRepository private constructor(filesDir: File) {
     private val _nearbyLive = MutableStateFlow(false)
     val nearbyLive: StateFlow<Boolean> = _nearbyLive.asStateFlow()
 
+    // ── Live-mode state ──────────────────────────────────────────────────────────────────────
+    // The three inputs to the live/route precedence rule live HERE and nowhere else; everyone
+    // (extension runtime, activity UI, data field) reads the derived [liveActive] /
+    // [isLiveActive]. No component keeps its own copy, so they can never disagree on the mode.
+
     /**
-     * Fast read-side mirror of the persisted [ResupplyConfig.liveSearchEnabled] — the rider's
-     * ROUTE-LESS live preference (it governs the background refresh when no route is loaded). The
-     * persisted copy in [ConfigStore] is the source of truth; this is seeded at process start and
-     * kept in step by the extension/activity, so the synchronous refresher/ticker/radius loops and
-     * the Upcoming POIs field can read it without collecting DataStore. Seeded false and hydrated at
-     * process start — a cold boot stands down until the stored preference lands (sub-second), so it
-     * never shows live activity before we know the rider wanted it on (cf. issue #152).
-     *
-     * Whether live search is actually in charge is NOT this flag alone: a loaded route takes
-     * precedence. Derive the mode with [effectiveLive] over [routeLoaded], [forceLiveOverRoute] and
-     * this preference.
+     * The rider's ROUTE-LESS live preference — in-memory copy of the persisted
+     * [ResupplyConfig.liveSearchEnabled] (DataStore stays the durable source), hydrated by the
+     * extension at process start so synchronous readers needn't collect DataStore. Seeded false — a
+     * cold boot stands down until the stored preference lands (sub-second), so it never shows live
+     * activity before we know the rider wanted it on (cf. issue #152).
      */
     private val _liveSearchEnabled = MutableStateFlow(false)
     val liveSearchEnabled: StateFlow<Boolean> = _liveSearchEnabled.asStateFlow()
 
-    fun setLiveSearchEnabledMirror(enabled: Boolean) {
+    fun setLiveSearchEnabled(enabled: Boolean) {
         _liveSearchEnabled.value = enabled
     }
 
     /**
-     * Read-side mirror of "a route is currently loaded" (true through a detour too, see
-     * `keepsRouteLoaded`). Owned by the extension's nav watcher; mirrored here so the data field and
-     * activity can compute [effectiveLive] without re-reading nav state. Seeded false.
+     * Whether a route is currently loaded (true through a detour too, see `keepsRouteLoaded`).
+     * Written only by the extension's nav watcher — the one consumer that also switches the
+     * roadbook, so the UI never reasons from a separate (possibly stale) nav subscription. Seeded
+     * false.
      */
     private val _routeLoaded = MutableStateFlow(false)
     val routeLoaded: StateFlow<Boolean> = _routeLoaded.asStateFlow()
 
-    fun setRouteLoadedMirror(loaded: Boolean) {
+    fun setRouteLoaded(loaded: Boolean) {
         _routeLoaded.value = loaded
     }
 
@@ -102,6 +105,14 @@ class ResupplyRepository private constructor(filesDir: File) {
     fun setForceLiveOverRoute(force: Boolean) {
         _forceLiveOverRoute.value = force
     }
+
+    /** Is live search in charge right now? The precedence rule ([effectiveLive]) over the inputs above. */
+    fun isLiveActive(): Boolean =
+        effectiveLive(_routeLoaded.value, _forceLiveOverRoute.value, _liveSearchEnabled.value)
+
+    /** [isLiveActive] as a flow, for the UI and the data field. */
+    val liveActive: Flow<Boolean> =
+        combine(_routeLoaded, _forceLiveOverRoute, _liveSearchEnabled, ::effectiveLive).distinctUntilChanged()
 
     /** In-memory cache of fetched place descriptions, keyed by POI id. */
     private val descriptions = mutableMapOf<String, String>()

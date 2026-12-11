@@ -217,4 +217,23 @@ class OpeningHoursTest {
         assertTrue(h.is247)
         assertEquals(OpenState.OPEN, h.status(mon(3, 0)).state)
     }
+
+    @Test
+    fun `nowEdgeLabel names the close time while open`() {
+        assertEquals("closes 18:00", osm("Mo-Fr 08:00-18:00").nowEdgeLabel(mon(12, 0)))
+    }
+
+    @Test
+    fun `nowEdgeLabel names the next opening while closed`() {
+        val h = osm("Mo-Fr 08:00-18:00")
+        assertEquals("opens 08:00", h.nowEdgeLabel(mon(6, 0)))
+        // Friday evening → next opening is Monday.
+        assertEquals("Mon 08:00", h.nowEdgeLabel(at(4, 19, 0)))
+    }
+
+    @Test
+    fun `nowEdgeLabel is null without an edge to name`() {
+        assertNull(osm("24/7").nowEdgeLabel(mon(12, 0)))
+        assertNull(osm("by appointment").nowEdgeLabel(mon(12, 0)))
+    }
 }

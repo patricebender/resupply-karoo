@@ -16,13 +16,13 @@ import io.hammerhead.karooext.models.UserProfile
 import io.hammerhead.karooext.models.ViewConfig
 import io.resupply.karoo.data.Category
 import io.resupply.karoo.data.ConfigStore
+import io.resupply.karoo.data.CorridorTuning
 import io.resupply.karoo.data.Poi
 import io.resupply.karoo.data.PoiSource
 import io.resupply.karoo.data.ResupplyRepository
 import io.resupply.karoo.data.RouteState
 import io.resupply.karoo.data.UpcomingPoi
 import io.resupply.karoo.data.aheadMetersFor
-import io.resupply.karoo.data.effectiveLive
 import io.resupply.karoo.data.favoritesUpcoming
 import io.resupply.karoo.data.formatDetour
 import io.resupply.karoo.data.formatKm
@@ -130,14 +130,7 @@ abstract class UpcomingPoisBaseDataType(
         // over it — matching the extension's own mode decision rather than the raw route-less
         // preference. buildState drives the "building resupply points" loading state that replaces the
         // "Tap to build" prompt while an (auto- or manual) build is in flight.
-        val liveBuildFlow = combine(
-            repository.routeLoaded,
-            repository.forceLiveOverRoute,
-            repository.liveSearchEnabled,
-            repository.buildState,
-        ) { routeLoaded, force, pref, bs ->
-            effectiveLive(routeLoaded, force, pref) to bs
-        }
+        val liveBuildFlow = combine(repository.liveActive, repository.buildState) { live, bs -> live to bs }
         val liveFlow = combine(
             progressFlow, routeFlow, locationFlow, unitFlow, liveBuildFlow,
         ) { stream, route, loc, imperial, (liveEnabled, buildState) ->
@@ -156,8 +149,8 @@ abstract class UpcomingPoisBaseDataType(
                 rotation,
             ) { pois, routeLen, cfg, live, tick ->
                 Frame(pois, routeLen, cfg.enabledCategories, cfg.safeWaterOnly, cfg.detourMeters,
-                    cfg.favoritePoiIds, cfg.favoritesOnly, live.stream, live.routeState, live.location,
-                    live.systemImperial, live.liveEnabled, live.buildState, cfg.autoBuild, tick)
+                    cfg.smartDistance, cfg.favoritePoiIds, cfg.favoritesOnly, live.stream, live.routeState,
+                    live.location, live.systemImperial, live.liveEnabled, live.buildState, cfg.autoBuild, tick)
             }.collect { f ->
                 val remoteViews = glance.compose(context, DpSize.Unspecified) {
                     render(f, config, mainActivity, interactive)
@@ -193,6 +186,7 @@ abstract class UpcomingPoisBaseDataType(
         val enabled: Set<Category>,
         val safeWaterOnly: Boolean,
         val detourMeters: Int,
+        val smartDistance: Boolean,
         val favoriteIds: Set<String>,
         val favoritesOnly: Boolean,
         val stream: StreamState.Streaming?,
@@ -366,7 +360,12 @@ abstract class UpcomingPoisBaseDataType(
         live: Boolean = false,
     ) {
         val rider = f.location
-        val radius = f.detourMeters.toDouble()
+        // Match the reach the refresher actually queried (PoiQuery.queryNearby): smart mode fetches
+        // out to maxReachMeters (≫ detourMeters), so filtering by the raw detourMeters here would
+        // drop POIs the query surfaced — the overview list filters by this same reach (WaybookScreen
+        // nearbyRadiusMeters), so field and list agree on what's "nearby".
+        val radius = (if (f.smartDistance) CorridorTuning.maxReachMeters(f.detourMeters, smart = true)
+                      else f.detourMeters).toDouble()
         // Favorites are a route concept, but with no route the favorites field falls back to the
         // same nearby set as the all-POIs field (announced in its profile description), so the
         // field stays useful in live mode instead of sitting on a dead "need a route" note. So we

@@ -129,6 +129,27 @@ object OpeningHours {
             return arrivalEdgeOf(schedule, arrival)
         }
 
+        /**
+         * The edge to show beside a live open/closed verdict at [now] — the "now" twin of
+         * [arrivalEdgeLabel], for live mode where there's no arrival estimate:
+         *   • open   → "closes 18:00"
+         *   • closed → "opens 14:00" today, or "Mon 08:00" on a later day (weekday implies "opens";
+         *              dropped to keep the line short on the narrow display)
+         * Null for 24/7, no structured schedule, or no edge within the week.
+         */
+        fun nowEdgeLabel(now: Calendar = Calendar.getInstance()): String? {
+            if (is247 || unknown || rawFallback != null) return null
+            val s = statusOf(schedule, now)
+            val at = s.nextChangeMin ?: return null
+            return when (s.state) {
+                OpenState.OPEN -> "closes ${hhmm(at % (24 * 60))}"
+                OpenState.CLOSED ->
+                    if (s.nextChangeDay == null || s.nextChangeDay == dayIndex(now)) "opens ${hhmm(at)}"
+                    else "${DAY_LABELS[s.nextChangeDay]} ${hhmm(at)}"
+                OpenState.UNKNOWN -> null
+            }
+        }
+
         companion object {
             /** Parse an OSM `opening_hours` spec. Never null — degrades to a raw fallback. */
             fun fromOsm(spec: String): Hours {

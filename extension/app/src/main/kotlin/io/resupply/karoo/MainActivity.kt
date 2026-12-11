@@ -45,7 +45,6 @@ import io.resupply.karoo.data.ResupplyRepository
 import io.resupply.karoo.data.RoadbookCache
 import io.resupply.karoo.data.RouteState
 import io.resupply.karoo.data.WikipediaClient
-import io.resupply.karoo.data.effectiveLive
 import io.resupply.karoo.data.keepsRouteLoaded
 import io.resupply.karoo.data.toRouteState
 import io.resupply.karoo.extension.toSymbol
@@ -68,6 +67,7 @@ import io.resupply.karoo.ui.field.ACTION_BUILD
 import io.resupply.karoo.ui.field.EXTRA_ACTION
 import io.resupply.karoo.ui.hoursFor
 import io.resupply.karoo.util.LatLng
+import io.resupply.karoo.util.HeadingHold
 import io.resupply.karoo.util.awaitOnce
 import io.resupply.karoo.util.locationFlow
 import io.resupply.karoo.util.navStateFlow
@@ -122,6 +122,11 @@ class MainActivity : ComponentActivity() {
     // Rider location, followed live off the same connection. Powers the overview's nearby
     // list distances (straight-line to each POI) when the current set is a /nearby build.
     private val riderLocation = MutableStateFlow<LatLng?>(null)
+    // Rider heading (degrees clockwise from north), off the same location events, held through the
+    // Karoo's null gaps while stationary (see [HeadingHold]). Turns the nearby list's distance pin
+    // into an arrow; null when no heading is known.
+    private val riderHeading = MutableStateFlow<Double?>(null)
+    private val headingHold = HeadingHold()
     // The Karoo's own distance-unit preference (imperial vs metric), followed live off the same
     // connection. Every distance the app shows is formatted to match it. False until the first
     // UserProfile arrives → treated as metric.
@@ -215,7 +220,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             lifecycleScope.launch {
-                progressSystem.locationFlow().collect { riderLocation.value = LatLng(it.lat, it.lng) }
+                progressSystem.locationFlow().collect {
+                    val at = LatLng(it.lat, it.lng)
+                    riderLocation.value = at
+                    riderHeading.value = headingHold.update(at, it.orientation)
+                }
             }
             lifecycleScope.launch {
                 progressSystem.streamDataFlow(DataType.Type.AVERAGE_SPEED).collect { state ->
@@ -274,16 +283,17 @@ class MainActivity : ComponentActivity() {
         val avgSpeed by avgSpeedMps.collectAsStateWithLifecycle()
         val route by routeState.collectAsStateWithLifecycle()
         val rider by riderLocation.collectAsStateWithLifecycle()
-        val nearbyLive by repository.nearbyLive.collectAsStateWithLifecycle()
-        val forceLiveOverRoute by repository.forceLiveOverRoute.collectAsStateWithLifecycle()
-        // Whether live search is in charge right now — a loaded route takes precedence (see
-        // [effectiveLive]): routed → the transient force-over-route override; route-less → the
-        // persisted preference. Drives every "live on/off" look in the UI (overview + Settings).
-        val liveEnabled = effectiveLive(
-            routeLoaded = route.keepsRouteLoaded(),
-            forceLiveOverRoute = forceLiveOverRoute,
-            liveSearchEnabled = config.liveSearchEnabled,
-        )
+        val heading by riderHeading.collectAsStateWithLifecycle()
+        // Live-mode state comes from the repository — the single home of the precedence inputs,
+        // shared with the extension (which switches the roadbook) and the data field, so the UI can
+        // never disagree with what's actually running. [routeLoaded] is the extension's nav-watcher
+        // value, NOT this activity's own nav subscription ([route]): that one can miss a nav change
+        // (activity backgrounded/recreated while the rider picks a route), which once left Settings
+        // showing live ON over a route the extension was correctly showing in route mode.
+        val routeLoaded by repository.routeLoaded.collectAsStateWithLifecycle()
+        // Whether live search is in charge right now (see [effectiveLive]). Drives every "live
+        // on/off" look in the UI (overview + Settings).
+        val liveEnabled by repository.liveActive.collectAsStateWithLifecycle(initialValue = repository.isLiveActive())
         // Live position along the route, mirroring the field's math
         // (UpcomingPoisDataType): route length − distance-to-destination. Null when we
         // have no route or no live stream — the overview then drops the position cues.
@@ -359,8 +369,9 @@ class MainActivity : ComponentActivity() {
                 avgSpeedMps = avgSpeed,
                 routeState = route,
                 riderLocation = rider,
-                nearbyLive = nearbyLive,
+                riderHeading = heading,
                 liveEnabled = liveEnabled,
+                routeLoaded = routeLoaded,
                 nearbyRadiusMeters = nearbyRadiusMeters,
                 resupplyGapMeters = config.resupplyGapMeters,
                 useImperial = useImperial,
@@ -378,7 +389,10 @@ class MainActivity : ComponentActivity() {
                 // Turning live on from the overview (route-less only face) arms the route-less
                 // preference — the refresher searches on the next GPS tick. No build, so it never
                 // greys out the UI.
-                onEnableLive = { enableLiveSearch(on = true, routeLoaded = route.keepsRouteLoaded()) },
+                onEnableLive = { enableLiveSearch(on = true, routeLoaded = routeLoaded) },
+                // The header Live chip toggle: route-less flips the persisted preference; over a
+                // route, off drops the force-over-route override, restoring the route's roadbook.
+                onToggleLive = { on -> enableLiveSearch(on = on, routeLoaded = routeLoaded) },
                 updateAvailable = updateAvailable,
                 onOpenSettings = { screen = Screen.Settings },
                 onOpenRegions = { screen = Screen.Regions(returnTo = Screen.Waybook) },
@@ -417,7 +431,7 @@ class MainActivity : ComponentActivity() {
                     // keepsRouteLoaded() so a mid-ride detour (NavigatingToDestination → Detour)
                     // still counts as route-loaded — the roadbook is kept underneath, so the
                     // trashcan to clear it must stay reachable rather than vanish.
-                    routeLoaded = route.keepsRouteLoaded(),
+                    routeLoaded = routeLoaded,
                     // Live search on/off — one persisted preference across both modes. hasFix gates
                     // whether it can actually run; together they drive the toggle's look.
                     liveEnabled = liveEnabled,
@@ -475,7 +489,7 @@ class MainActivity : ComponentActivity() {
                     // roadbook/visibility effect (clear, restore, Live flag). No build is kicked off
                     // here — a build sets BuildState.Building, which would grey out the build-input
                     // settings rows until it lands.
-                    onToggleLive = { turnOn -> enableLiveSearch(on = turnOn, routeLoaded = route.keepsRouteLoaded()) },
+                    onToggleLive = { turnOn -> enableLiveSearch(on = turnOn, routeLoaded = routeLoaded) },
                     onOpenRegions = { screen = Screen.Regions(returnTo = Screen.Settings) },
                     onOpenPrivacy = { screen = Screen.PrivacyData },
                     onOpenFeedback = { screen = Screen.Feedback },

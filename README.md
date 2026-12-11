@@ -44,7 +44,7 @@ updates with them.
 
 <hr width="60%">
 
-<img src="docs/media/04-live-mode.gif" alt="Live mode showing resupply around your location" width="280">
+<img src="docs/media/04-live-mode.gif" alt="Live mode listing nearby resupply with direction arrows and open/closed status" width="280">
 
 ### 📍 Live resupply around you
 

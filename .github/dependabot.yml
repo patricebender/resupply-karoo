@@ -9,3 +9,10 @@ updates:
     directory: "/extension" # Location of package manifests
     schedule:
       interval: "weekly"
+    ignore:
+      # CodeQL's Kotlin extractor only supports up to 2.4.2x; 2.5 breaks the java-kotlin
+      # analysis. Drop this once CodeQL lists 2.5 as supported.
+      - dependency-name: "org.jetbrains.kotlin:*"
+        versions: [">= 2.5.0"]
+      - dependency-name: "org.jetbrains.kotlin.plugin.*"
+        versions: [">= 2.5.0"]

@@ -4,7 +4,9 @@
   "private": true,
   "description": "Build the bundled POI SQLite asset from an OpenStreetMap extract",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build:poi-db": "bash build-poi-db.sh",
     "build:poi-db:multi": "bash build-multi-region.sh",
@@ -18,7 +20,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "better-sqlite3": "^11.8.0"
+    "better-sqlite3": "^13.2.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.11",

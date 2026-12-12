@@ -41,7 +41,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: extension/tools/poi-db/package-lock.json
       - name: Install pipeline deps
@@ -87,7 +87,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: "22" # better-sqlite3 v11 aborts on Node 24 at teardown
+          node-version: "24"
           cache: npm
           cache-dependency-path: extension/tools/poi-db/package-lock.json
       - name: Install pipeline deps
@@ -130,7 +130,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: extension/tools/poi-db/package-lock.json
       - name: Install pipeline deps
@@ -181,7 +181,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: extension/tools/poi-db/package-lock.json
       - name: Install pipeline deps

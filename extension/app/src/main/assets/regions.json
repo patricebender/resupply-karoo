@@ -683,5 +683,20 @@
     "id": "tunisia",
     "label": "Tunisia",
     "group": "Africa"
+  },
+  {
+    "id": "russia-central-federal-district",
+    "label": "Центральный федеральный округ",
+    "group": "Россия"
+  },
+  {
+    "id": "russia-northwestern-federal-district",
+    "label": "Северо-Западный федеральный округ",
+    "group": "Россия"
+  },
+  {
+    "id": "russia-south-federal-district",
+    "label": "Южный федеральный округ",
+    "group": "Россия"
   }
 ]

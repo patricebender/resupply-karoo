@@ -82,6 +82,8 @@ data class RegionManifestEntry(
      * manifest predating the field still parses.
      */
     val dataVersion: Int = 1,
+    /** Optional per-region origin when catalogs are merged from multiple releases. */
+    val baseUrl: String? = null,
 )
 
 /**

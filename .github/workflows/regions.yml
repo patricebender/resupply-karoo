@@ -207,6 +207,14 @@ jobs:
           # Regenerate the app-facing catalog (label+group), then the manifest over dist/. A full
           # rebuild, so no prior manifest to merge — build-manifest.ts scans dist/ fresh.
           npx --yes tsx regions.ts app-json > ../../app/src/main/assets/regions.json
+          # Keep the three Russian districts in the app's offline seed. Their live
+          # database manifest is published by the separate resupply-karoo-russia repo.
+          jq '. + [
+            {"id":"russia-central-federal-district","label":"Центральный федеральный округ","group":"Россия"},
+            {"id":"russia-northwestern-federal-district","label":"Северо-Западный федеральный округ","group":"Россия"},
+            {"id":"russia-south-federal-district","label":"Южный федеральный округ","group":"Россия"}
+          ]' ../../app/src/main/assets/regions.json > ../../app/src/main/assets/regions.json.tmp
+          mv ../../app/src/main/assets/regions.json.tmp ../../app/src/main/assets/regions.json
           npx --yes tsx build-manifest.ts
           echo "---- manifest ----"; cat dist/manifest.json
       - name: Verify regions.json is committed and in sync

@@ -83,7 +83,8 @@ class RegionDownloader {
             return Result.SchemaMismatch(manifest.schemaVersion, PoiDatabase.BUNDLED_DB_VERSION)
         }
 
-        val url = manifest.baseUrl.trimEnd('/') + "/" + entry.file
+        val fileBaseUrl = (entry.baseUrl ?: manifest.baseUrl).trimEnd('/')
+        val url = "$fileBaseUrl/${entry.file}"
         val sqlite = File(scratchDir, entry.id + ".sqlite")
         sqlite.delete()
 
